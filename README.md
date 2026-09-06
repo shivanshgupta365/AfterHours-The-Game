@@ -4,7 +4,7 @@ A persistent, real-time multiplayer civic-survival game. Up to ten operators sha
 
 [**Play the live game**](https://afterhours-dun.vercel.app)
 
-![AFTERHOURS radial borough city](docs/images/afterhours-gameplay.png)
+![AFTERHOURS radial borough city](docs/images/afterhours-gameplay.jpg)
 
 ## The game
 
