@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+.env*
+!.env.example
+.vercel/
+spacetime.local.json
+
+.codex-backups/
+.playwright-cli/
+output/
+qa/**/*.png
+
+# This file contains a deployer's private admin credential.
+spacetimedb/src/admin_config.ts
