@@ -12,14 +12,13 @@ import {
 
 export default __t.row({
   id: __t.u64().primaryKey(),
-  creatorIdentity: __t.identity().name("creator_identity"),
-  giveResource: __t.string().name("give_resource"),
-  giveAmount: __t.u32().name("give_amount"),
-  wantResource: __t.string().name("want_resource"),
-  wantAmount: __t.u32().name("want_amount"),
+  authorIdentity: __t.identity().name("author_identity"),
+  authorSlug: __t.string().name("author_slug"),
+  content: __t.string(),
+  reason: __t.string(),
   status: __t.string(),
+  sessionId: __t.u8().name("session_id"),
   createdAt: __t.timestamp().name("created_at"),
-  expiresAtMicros: __t.u64().name("expires_at_micros"),
-  acceptedBy: __t.option(__t.identity()).name("accepted_by"),
-  acceptedAt: __t.option(__t.timestamp()).name("accepted_at"),
+  reviewedAt: __t.option(__t.timestamp()).name("reviewed_at"),
+  reviewedBy: __t.option(__t.identity()).name("reviewed_by"),
 });

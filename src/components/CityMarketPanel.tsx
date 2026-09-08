@@ -39,9 +39,9 @@ export function CityMarketPanel({
           <p className="ah-kicker">Server-priced reserve exchange</p>
           <h2 id="city-market-title">City Market</h2>
         </div>
-        <span className="ah-credit-balance" aria-label={`${credits.toLocaleString()} US dollars available`}>
-          <small>USD balance</small>
-          <b>${credits.toLocaleString()}</b>
+        <span className="ah-credit-balance" aria-label={`${credits.toLocaleString()} City Credits available`}>
+          <small>City Credits</small>
+          <b>{credits.toLocaleString()} CR</b>
         </span>
       </div>
 
@@ -92,11 +92,11 @@ export function CityMarketPanel({
                 <div className="ah-market-prices">
                   <span>
                     <small>Buy</small>
-                    <b>${price.buyPrice.toLocaleString()}</b>
+                    <b>{price.buyPrice.toLocaleString()} CR</b>
                   </span>
                   <span>
                     <small>Sell</small>
-                    <b>${price.sellPrice.toLocaleString()}</b>
+                    <b>{price.sellPrice.toLocaleString()} CR</b>
                   </span>
                 </div>
                 <div className="ah-market-controls">
@@ -104,10 +104,10 @@ export function CityMarketPanel({
                     type="button"
                     disabled={busy || credits < buyTotal}
                     aria-busy={buying}
-                    title={credits < buyTotal ? `Requires $${buyTotal.toLocaleString()} USD` : undefined}
+                    title={credits < buyTotal ? `Requires ${buyTotal.toLocaleString()} City Credits` : undefined}
                     onClick={() => onBuy(price.resource, amount)}
                   >
-                    {buying ? 'Buying…' : `Buy · $${buyTotal.toLocaleString()}`}
+                    {buying ? 'Buying…' : `Buy · ${buyTotal.toLocaleString()} CR`}
                   </button>
                   <button
                     type="button"
@@ -116,7 +116,7 @@ export function CityMarketPanel({
                     title={holding < amount ? `Requires ${amount} ${RESOURCE_CODES[price.resource]}` : undefined}
                     onClick={() => onSell(price.resource, amount)}
                   >
-                    {selling ? 'Selling…' : `Sell · $${sellTotal.toLocaleString()}`}
+                    {selling ? 'Selling…' : `Sell · ${sellTotal.toLocaleString()} CR`}
                   </button>
                 </div>
               </li>

@@ -1,66 +1,130 @@
-# AFTERHOURS — The Game
+# AFTERHOURS
 
-A persistent, real-time multiplayer civic-survival game. Up to ten operators share one living 19-hex city: build infrastructure, trade scarce resources, recover blackout zones, and keep the population and stability from collapsing.
+AFTERHOURS is a persistent, real-time civic survival game. Every player joins the same 19-hex city, stewards one production district, receives one civic move per 10-minute world tick, and trades resources without pausing the simulation.
 
-[**Play the live game**](https://afterhours-dun.vercel.app)
+This repository is a playable P0/P1 vertical slice built with React, TypeScript, and SpacetimeDB 2.10.
 
-![AFTERHOURS radial borough city](docs/images/afterhours-gameplay.jpg)
+## What is playable
 
-## The game
+- Persistent 19-hex shared city with live population, food, power, stability, and blackout state
+- Server-derived player identity, callsign, online presence, home district, and inventory
+- New operators receive a $50 USD starting balance; returning balances persist unchanged
+- Expanded Living Night City diorama with rain, wet streets, district lighting, and persistent structures
+- Tactical and street-level inspection views in one WebGL scene; press `E` to switch and use `WASD` within the selected district
+- Persistent operator personalization for callsign, civic role, suit signal color, and crest
+- One civic move per world tick, enforced on the server
+- Shelter, Farm, Reactor, Medbay, and Defense construction with resource costs
+- Repair, feed, power, defend, sabotage, and a 15-minute cooperative blackout-recovery window
+- Deterministic 10-minute world ticks and 12-minute two-dice resource pulses
+- Atomic player-to-player trading with escrow, acceptance, cancellation, expiry, and cooldowns
+- Private server-authored event journal exposed only through an identity-scoped admin view
+- Password-gated admin access validated inside SpacetimeDB, with an 8-hour grant and failed-attempt lockout
+- Offline progression and an accurate “While you were gone” return briefing
+- Responsive control-room UI with keyboard-accessible controls
 
-- One authoritative shared city with population, food, power, stability, structures, markets, and blackout state
-- A 2.5D radial borough map with 19 selectable hex districts
-- Up to 10 live operators with persistent identity, callsign, role, crest, home district, inventory, and leaderboard standing
-- New operators start with $50; returning balances and progression remain saved
-- One civic action per 10-minute World Tick
-- One server-resolved two-dice Resource Pulse every 12 minutes
-- Shelter, Farm, Reactor, Medbay, and Defense construction
-- Repair, feed, charge, reinforce, disrupt, and cooperative blackout recovery actions
-- Atomic player-to-player exchange with escrow, expiry, cancellation, and refund guarantees
-- City Market buy/sell pricing with crisis scarcity
-- Exact 15-minute blackout response windows
-- Return briefings for changes that happened while a player was away
-- Voluntary leave/re-entry and protected moderation without deleting player progress
+## Run locally
 
-## How to play
+Requirements:
 
-1. Enter a callsign and complete the eight-step in-game Guide.
-2. Select your home district and build a Shelter with the starter cache.
-3. Spend each civic move on construction, repair, city supplies, or crisis response.
-4. Use the Market and player Exchange when you are missing a resource.
-5. Coordinate blackout contributions before the response window expires.
-6. Protect Food, Power, Residents, and Stability. If Residents or Stability reaches zero, the shared Night Shift is lost and a fresh shift begins; operator progress remains saved.
+- Node.js 22.12 or newer
+- SpacetimeDB CLI 2.10.x
 
-### Controls
+Install dependencies:
 
-- Click a district to select it.
-- Press `E` to inspect the selected district.
-- Use the visible `-`, `+`, and `Fit` controls to frame the city.
-- While the map is focused, `Cmd/Ctrl + -` and `Cmd/Ctrl + +` control map zoom.
-- Open the Operator Profile to personalize your operator or leave the current session. Re-entry restores the same saved identity.
+```bash
+npm install
+npm --prefix spacetimedb install
+```
+
+Start the local database in terminal 1:
+
+```bash
+spacetime start
+```
+
+Publish the game module and regenerate the typed client bindings in terminal 2:
+
+```bash
+npm run spacetime:publish:local
+npm run generate
+```
+
+Start the web client:
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). To simulate two independent players on one machine, open one session at `localhost:5173` and another at `127.0.0.1:5173`.
+
+## Build and verify
+
+```bash
+npm run check
+npm run build
+spacetime build
+```
+
+Useful runtime checks:
+
+```bash
+spacetime sql afterhours "SELECT * FROM world" --server local
+spacetime sql afterhours "SELECT * FROM tile" --server local
+spacetime logs afterhours -n 100 --server local
+```
+
+The verified behavior matrix is in [QA.md](./QA.md).
 
 ## Architecture
 
 ```text
-React + TypeScript client
-  ├─ subscribes to generated SpacetimeDB tables and sender-scoped views
-  └─ sends typed reducer intents
-             │
-             ▼
-SpacetimeDB TypeScript module
-  ├─ authenticates every action with ctx.sender
-  ├─ validates moves, resources, prices, cooldowns, escrow, and capacity
-  ├─ commits each accepted action transactionally
-  ├─ runs private Tick, Pulse, blackout-expiry, and access-expiry schedules
-  └─ replicates authoritative state to every subscribed client
+React UI
+  ├─ subscribes to public game tables
+  └─ calls typed reducers for player intent
+          │
+          ▼
+SpacetimeDB authoritative module
+  ├─ validates identity, resources, cooldowns, and one-move rule
+  ├─ validates admin unlocks server-side and keeps the raw event journal private
+  ├─ commits each action as one atomic transaction
+  ├─ runs private 10m Tick, 12m Pulse, and exact one-shot 15m blackout-expiry schedules
+  └─ replicates public game rows broadly and protected event rows only to an authorized admin identity
 ```
 
-SpacetimeDB is both the backend and database. React never owns trusted game state, reducers never trust a client-supplied identity, and all reducer time/randomness comes from the deterministic reducer context.
+There is no trusted game state in React. The client sends intent; reducers decide whether it is legal. Randomness and time come only from the SpacetimeDB reducer context, so simulation results stay authoritative and reproducible.
 
-- Core module: `spacetimedb/src/index.ts`
-- Client integration: `src/App.tsx`
-- 2.5D city: `src/components/RadialCityMap.tsx`
-- Generated bindings: `src/module_bindings`
+Core server code lives in `spacetimedb/src/index.ts`. The client integration is in `src/App.tsx`, reusable UI is in `src/components`, the 3D experience is in `src/experience`, and generated bindings are in `src/module_bindings`.
 
+## Game loop
 
-Apache-2.0. See [LICENSE](LICENSE).
+1. Join and receive a home production district plus a starter cache.
+2. Spend one move to build infrastructure or stabilize the shared city.
+3. Resource pulses reward stewards whose district number matches the dice total.
+4. Trade missing resources through the escrowed night market.
+5. Coordinate around scarcity and blackouts before population and stability collapse.
+6. Return later and receive a summary limited to what happened while offline.
+
+## Deployment
+
+Publish the authoritative module to SpacetimeDB Maincloud:
+
+```bash
+spacetime login
+npm run spacetime:publish
+```
+
+Then build the frontend with:
+
+```bash
+VITE_SPACETIMEDB_HOST=wss://maincloud.spacetimedb.com \
+VITE_SPACETIMEDB_DB_NAME=afterhours \
+npm run build
+```
+
+Deploy `dist/` to any static host. Keep database mutations in reducers; never add a direct write path from the client.
+
+## AI engineer track
+
+The shipped slice establishes the safe simulation boundary the AI layer needs. The next AI work is not “put an LLM in the reducer.” It is an external director and evaluation service that proposes bounded incidents, forecasts collapse risk, powers believable civic briefings, and stress-tests balance; every proposal must still pass deterministic reducer validation.
+
+See [AI_ENGINEERING.md](./AI_ENGINEERING.md) for the implementation sequence, contracts, metrics, and interview/demo narrative.

@@ -36,98 +36,139 @@ import {
 // Import all reducer arg schemas
 import AcceptTradeReducer from "./accept_trade_reducer";
 import AcknowledgeReturnSummaryReducer from "./acknowledge_return_summary_reducer";
+import ApplyPaymentReceiptReducer from "./apply_payment_receipt_reducer";
+import BootstrapV2Reducer from "./bootstrap_v_2_reducer";
 import BuildReducer from "./build_reducer";
 import CancelTradeReducer from "./cancel_trade_reducer";
+import ConfigureAdminPolicyReducer from "./configure_admin_policy_reducer";
+import ConfigureAuthPolicyReducer from "./configure_auth_policy_reducer";
+import ConfigureCommerceProductReducer from "./configure_commerce_product_reducer";
+import ConfigureIntegrationSecretReducer from "./configure_integration_secret_reducer";
 import ContributeToBlackoutReducer from "./contribute_to_blackout_reducer";
+import CreateAccountLinkReducer from "./create_account_link_reducer";
+import CreatePaymentAttemptReducer from "./create_payment_attempt_reducer";
+import CreateSessionInviteReducer from "./create_session_invite_reducer";
 import CreateTradeReducer from "./create_trade_reducer";
 import DefendReducer from "./defend_reducer";
 import FeedReducer from "./feed_reducer";
+import IssueQrClaimReducer from "./issue_qr_claim_reducer";
 import JoinWorldReducer from "./join_world_reducer";
 import KickPlayerReducer from "./kick_player_reducer";
 import LeaveWorldReducer from "./leave_world_reducer";
+import LinkAccountReducer from "./link_account_reducer";
 import LockAdminReducer from "./lock_admin_reducer";
 import MarketBuyReducer from "./market_buy_reducer";
 import MarketSellReducer from "./market_sell_reducer";
+import ModerateQueuedChatReducer from "./moderate_queued_chat_reducer";
+import MuteChatOperatorReducer from "./mute_chat_operator_reducer";
 import PowerReducer from "./power_reducer";
+import PublishOperatorProfileReducer from "./publish_operator_profile_reducer";
+import RecordClientAnalyticsReducer from "./record_client_analytics_reducer";
+import RedeemQrClaimReducer from "./redeem_qr_claim_reducer";
 import ReenterWorldReducer from "./reenter_world_reducer";
+import RemoveChatMessageReducer from "./remove_chat_message_reducer";
 import RepairReducer from "./repair_reducer";
+import ReportChatMessageReducer from "./report_chat_message_reducer";
+import RequestAccountDeletionReducer from "./request_account_deletion_reducer";
+import RequestSessionAdmissionReducer from "./request_session_admission_reducer";
 import ResolveBlackoutReducer from "./resolve_blackout_reducer";
+import RevokeQrClaimReducer from "./revoke_qr_claim_reducer";
+import RevokeSessionInviteReducer from "./revoke_session_invite_reducer";
 import SabotageReducer from "./sabotage_reducer";
+import SelectCharacterReducer from "./select_character_reducer";
+import SendChatMessageReducer from "./send_chat_message_reducer";
 import UnlockAdminReducer from "./unlock_admin_reducer";
+import UnmuteChatOperatorReducer from "./unmute_chat_operator_reducer";
+import UnpublishOperatorProfileReducer from "./unpublish_operator_profile_reducer";
+import UpdateAccountPreferencesReducer from "./update_account_preferences_reducer";
 import UpdateOperatorProfileReducer from "./update_operator_profile_reducer";
 import UpdatePlayerLocationReducer from "./update_player_location_reducer";
+import UseHintReducer from "./use_hint_reducer";
 
 // Import all procedure arg schemas
+import * as GetAdminAnalyticsProcedure from "./get_admin_analytics_procedure";
+import * as GetAdminChatModerationQueueProcedure from "./get_admin_chat_moderation_queue_procedure";
+import * as GetAdminEventLogProcedure from "./get_admin_event_log_procedure";
+import * as GetAdminOperatorRosterProcedure from "./get_admin_operator_roster_procedure";
 
 // Import all table schema definitions
+import AdminAnalyticsRow from "./admin_analytics_table";
+import AdminChatModerationQueueRow from "./admin_chat_moderation_queue_table";
 import AdminEventLogRow from "./admin_event_log_table";
+import AdminOperatorRosterRow from "./admin_operator_roster_table";
 import AdminPlayerAccessRow from "./admin_player_access_table";
-import BlackoutContributionRow from "./blackout_contribution_table";
-import BuildingRow from "./building_table";
-import InventoryRow from "./inventory_table";
+import CharacterDefinitionRow from "./character_definition_table";
+import CommerceProductRow from "./commerce_product_table";
+import GameSessionRow from "./game_session_table";
 import MarketPriceRow from "./market_price_table";
+import MyAccountLinksRow from "./my_account_links_table";
+import MyAccountPreferencesRow from "./my_account_preferences_table";
+import MyActiveCharacterRow from "./my_active_character_table";
 import MyAdminAccessRow from "./my_admin_access_table";
+import MyCharactersRow from "./my_characters_table";
+import MyChatFeedRow from "./my_chat_feed_table";
+import MyChatMutesRow from "./my_chat_mutes_table";
+import MyEntitlementsRow from "./my_entitlements_table";
+import MyHintStatusRow from "./my_hint_status_table";
+import MyInventoryRow from "./my_inventory_table";
+import MyPaymentAttemptsRow from "./my_payment_attempts_table";
 import MyPlayerAccessStatusRow from "./my_player_access_status_table";
-import OperatorProfileRow from "./operator_profile_table";
-import PlayerRow from "./player_table";
-import PlayerCheckpointRow from "./player_checkpoint_table";
-import PlayerLocationRow from "./player_location_table";
-import PlayerEconomyRow from "./player_economy_table";
-import RegionalBlackoutRow from "./regional_blackout_table";
-import ReturnSummaryRow from "./return_summary_table";
-import TileRow from "./tile_table";
-import TradeOfferRow from "./trade_offer_table";
-import WorldRow from "./world_table";
+import MyPlayerCheckpointRow from "./my_player_checkpoint_table";
+import MyPlayerEconomyRow from "./my_player_economy_table";
+import MyPublicOperatorProfileRow from "./my_public_operator_profile_table";
+import MyQrClaimsRow from "./my_qr_claims_table";
+import MyReturnSummaryRow from "./my_return_summary_table";
+import MySessionBlackoutRow from "./my_session_blackout_table";
+import MySessionBlackoutContributionsRow from "./my_session_blackout_contributions_table";
+import MySessionBuildingsRow from "./my_session_buildings_table";
+import MySessionInvitesRow from "./my_session_invites_table";
+import MySessionOperatorProfilesRow from "./my_session_operator_profiles_table";
+import MySessionPlayerLocationsRow from "./my_session_player_locations_table";
+import MySessionPlayersRow from "./my_session_players_table";
+import MySessionStatusRow from "./my_session_status_table";
+import MySessionTilesRow from "./my_session_tiles_table";
+import MySessionTradeOffersRow from "./my_session_trade_offers_table";
+import MySessionWorldRow from "./my_session_world_table";
+import PublicLeaderboardRow from "./public_leaderboard_table";
+import PublicOperatorProfileRow from "./public_operator_profile_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
-  blackoutContribution: __table({
-    name: 'blackout_contribution',
+  characterDefinition: __table({
+    name: 'character_definition',
     indexes: [
-      { accessor: 'blackoutSequence', name: 'blackout_contribution_blackout_sequence_idx_btree', algorithm: 'btree', columns: [
-        'blackoutSequence',
+      { accessor: 'key', name: 'character_definition_key_idx_btree', algorithm: 'btree', columns: [
+        'key',
       ] },
-      { accessor: 'id', name: 'blackout_contribution_id_idx_btree', algorithm: 'btree', columns: [
+    ],
+    constraints: [
+      { name: 'character_definition_key_key', constraint: 'unique', columns: ['key'] },
+    ],
+  }, CharacterDefinitionRow),
+  commerceProduct: __table({
+    name: 'commerce_product',
+    indexes: [
+      { accessor: 'key', name: 'commerce_product_key_idx_btree', algorithm: 'btree', columns: [
+        'key',
+      ] },
+    ],
+    constraints: [
+      { name: 'commerce_product_key_key', constraint: 'unique', columns: ['key'] },
+    ],
+  }, CommerceProductRow),
+  gameSession: __table({
+    name: 'game_session',
+    indexes: [
+      { accessor: 'id', name: 'game_session_id_idx_btree', algorithm: 'btree', columns: [
         'id',
       ] },
-      { accessor: 'playerIdentity', name: 'blackout_contribution_player_identity_idx_btree', algorithm: 'btree', columns: [
-        'playerIdentity',
-      ] },
     ],
     constraints: [
-      { name: 'blackout_contribution_id_key', constraint: 'unique', columns: ['id'] },
+      { name: 'game_session_id_key', constraint: 'unique', columns: ['id'] },
     ],
-  }, BlackoutContributionRow),
-  building: __table({
-    name: 'building',
-    indexes: [
-      { accessor: 'id', name: 'building_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'ownerIdentity', name: 'building_owner_identity_idx_btree', algorithm: 'btree', columns: [
-        'ownerIdentity',
-      ] },
-      { accessor: 'tileId', name: 'building_tile_id_idx_btree', algorithm: 'btree', columns: [
-        'tileId',
-      ] },
-    ],
-    constraints: [
-      { name: 'building_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, BuildingRow),
-  inventory: __table({
-    name: 'inventory',
-    indexes: [
-      { accessor: 'identity', name: 'inventory_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'inventory_identity_key', constraint: 'unique', columns: ['identity'] },
-    ],
-  }, InventoryRow),
+  }, GameSessionRow),
   marketPrice: __table({
     name: 'market_price',
     indexes: [
@@ -139,119 +180,31 @@ const tablesSchema = __schema({
       { name: 'market_price_resource_key', constraint: 'unique', columns: ['resource'] },
     ],
   }, MarketPriceRow),
-  operatorProfile: __table({
-    name: 'operator_profile',
+  publicOperatorProfile: __table({
+    name: 'public_operator_profile',
     indexes: [
-      { accessor: 'identity', name: 'operator_profile_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
+      { accessor: 'slug', name: 'public_operator_profile_slug_idx_btree', algorithm: 'btree', columns: [
+        'slug',
       ] },
     ],
     constraints: [
-      { name: 'operator_profile_identity_key', constraint: 'unique', columns: ['identity'] },
+      { name: 'public_operator_profile_slug_key', constraint: 'unique', columns: ['slug'] },
     ],
-  }, OperatorProfileRow),
-  player: __table({
-    name: 'player',
+  }, PublicOperatorProfileRow),
+  adminAnalytics: __table({
+    name: 'admin_analytics',
     indexes: [
-      { accessor: 'identity', name: 'player_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
     ],
     constraints: [
-      { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
-  }, PlayerRow),
-  playerCheckpoint: __table({
-    name: 'player_checkpoint',
+  }, AdminAnalyticsRow),
+  adminChatModerationQueue: __table({
+    name: 'admin_chat_moderation_queue',
     indexes: [
-      { accessor: 'playerIdentity', name: 'player_checkpoint_player_identity_idx_btree', algorithm: 'btree', columns: [
-        'playerIdentity',
-      ] },
     ],
     constraints: [
-      { name: 'player_checkpoint_player_identity_key', constraint: 'unique', columns: ['playerIdentity'] },
     ],
-  }, PlayerCheckpointRow),
-  playerEconomy: __table({
-    name: 'player_economy',
-    indexes: [
-      { accessor: 'identity', name: 'player_economy_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'player_economy_identity_key', constraint: 'unique', columns: ['identity'] },
-    ],
-  }, PlayerEconomyRow),
-  playerLocation: __table({
-    name: 'player_location',
-    indexes: [
-      { accessor: 'identity', name: 'player_location_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'player_location_identity_key', constraint: 'unique', columns: ['identity'] },
-    ],
-  }, PlayerLocationRow),
-  regionalBlackout: __table({
-    name: 'regional_blackout',
-    indexes: [
-      { accessor: 'id', name: 'regional_blackout_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'regional_blackout_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, RegionalBlackoutRow),
-  returnSummary: __table({
-    name: 'return_summary',
-    indexes: [
-      { accessor: 'playerIdentity', name: 'return_summary_player_identity_idx_btree', algorithm: 'btree', columns: [
-        'playerIdentity',
-      ] },
-    ],
-    constraints: [
-      { name: 'return_summary_player_identity_key', constraint: 'unique', columns: ['playerIdentity'] },
-    ],
-  }, ReturnSummaryRow),
-  tile: __table({
-    name: 'tile',
-    indexes: [
-      { accessor: 'id', name: 'tile_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'tile_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, TileRow),
-  tradeOffer: __table({
-    name: 'trade_offer',
-    indexes: [
-      { accessor: 'creatorIdentity', name: 'trade_offer_creator_identity_idx_btree', algorithm: 'btree', columns: [
-        'creatorIdentity',
-      ] },
-      { accessor: 'id', name: 'trade_offer_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'trade_offer_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, TradeOfferRow),
-  world: __table({
-    name: 'world',
-    indexes: [
-      { accessor: 'id', name: 'world_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-    ],
-    constraints: [
-      { name: 'world_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, WorldRow),
+  }, AdminChatModerationQueueRow),
   adminEventLog: __table({
     name: 'admin_event_log',
     indexes: [
@@ -259,6 +212,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdminEventLogRow),
+  adminOperatorRoster: __table({
+    name: 'admin_operator_roster',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AdminOperatorRosterRow),
   adminPlayerAccess: __table({
     name: 'admin_player_access',
     indexes: [
@@ -266,6 +226,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdminPlayerAccessRow),
+  myAccountLinks: __table({
+    name: 'my_account_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyAccountLinksRow),
+  myAccountPreferences: __table({
+    name: 'my_account_preferences',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyAccountPreferencesRow),
+  myActiveCharacter: __table({
+    name: 'my_active_character',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyActiveCharacterRow),
   myAdminAccess: __table({
     name: 'my_admin_access',
     indexes: [
@@ -273,6 +254,55 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyAdminAccessRow),
+  myCharacters: __table({
+    name: 'my_characters',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyCharactersRow),
+  myChatFeed: __table({
+    name: 'my_chat_feed',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyChatFeedRow),
+  myChatMutes: __table({
+    name: 'my_chat_mutes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyChatMutesRow),
+  myEntitlements: __table({
+    name: 'my_entitlements',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyEntitlementsRow),
+  myHintStatus: __table({
+    name: 'my_hint_status',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyHintStatusRow),
+  myInventory: __table({
+    name: 'my_inventory',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyInventoryRow),
+  myPaymentAttempts: __table({
+    name: 'my_payment_attempts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPaymentAttemptsRow),
   myPlayerAccessStatus: __table({
     name: 'my_player_access_status',
     indexes: [
@@ -280,48 +310,201 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyPlayerAccessStatusRow),
+  myPlayerCheckpoint: __table({
+    name: 'my_player_checkpoint',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPlayerCheckpointRow),
+  myPlayerEconomy: __table({
+    name: 'my_player_economy',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPlayerEconomyRow),
+  myPublicOperatorProfile: __table({
+    name: 'my_public_operator_profile',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPublicOperatorProfileRow),
+  myQrClaims: __table({
+    name: 'my_qr_claims',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyQrClaimsRow),
+  myReturnSummary: __table({
+    name: 'my_return_summary',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyReturnSummaryRow),
+  mySessionBlackout: __table({
+    name: 'my_session_blackout',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionBlackoutRow),
+  mySessionBlackoutContributions: __table({
+    name: 'my_session_blackout_contributions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionBlackoutContributionsRow),
+  mySessionBuildings: __table({
+    name: 'my_session_buildings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionBuildingsRow),
+  mySessionInvites: __table({
+    name: 'my_session_invites',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionInvitesRow),
+  mySessionOperatorProfiles: __table({
+    name: 'my_session_operator_profiles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionOperatorProfilesRow),
+  mySessionPlayerLocations: __table({
+    name: 'my_session_player_locations',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionPlayerLocationsRow),
+  mySessionPlayers: __table({
+    name: 'my_session_players',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionPlayersRow),
+  mySessionStatus: __table({
+    name: 'my_session_status',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionStatusRow),
+  mySessionTiles: __table({
+    name: 'my_session_tiles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionTilesRow),
+  mySessionTradeOffers: __table({
+    name: 'my_session_trade_offers',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionTradeOffersRow),
+  mySessionWorld: __table({
+    name: 'my_session_world',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySessionWorldRow),
+  publicLeaderboard: __table({
+    name: 'public_leaderboard',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, PublicLeaderboardRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("accept_trade", AcceptTradeReducer),
   __reducerSchema("acknowledge_return_summary", AcknowledgeReturnSummaryReducer),
+  __reducerSchema("apply_payment_receipt", ApplyPaymentReceiptReducer),
+  __reducerSchema("bootstrap_v_2", BootstrapV2Reducer),
   __reducerSchema("build", BuildReducer),
   __reducerSchema("cancel_trade", CancelTradeReducer),
+  __reducerSchema("configure_admin_policy", ConfigureAdminPolicyReducer),
+  __reducerSchema("configure_auth_policy", ConfigureAuthPolicyReducer),
+  __reducerSchema("configure_commerce_product", ConfigureCommerceProductReducer),
+  __reducerSchema("configure_integration_secret", ConfigureIntegrationSecretReducer),
   __reducerSchema("contribute_to_blackout", ContributeToBlackoutReducer),
+  __reducerSchema("create_account_link", CreateAccountLinkReducer),
+  __reducerSchema("create_payment_attempt", CreatePaymentAttemptReducer),
+  __reducerSchema("create_session_invite", CreateSessionInviteReducer),
   __reducerSchema("create_trade", CreateTradeReducer),
   __reducerSchema("defend", DefendReducer),
   __reducerSchema("feed", FeedReducer),
+  __reducerSchema("issue_qr_claim", IssueQrClaimReducer),
   __reducerSchema("join_world", JoinWorldReducer),
   __reducerSchema("kick_player", KickPlayerReducer),
   __reducerSchema("leave_world", LeaveWorldReducer),
+  __reducerSchema("link_account", LinkAccountReducer),
   __reducerSchema("lock_admin", LockAdminReducer),
   __reducerSchema("market_buy", MarketBuyReducer),
   __reducerSchema("market_sell", MarketSellReducer),
+  __reducerSchema("moderate_queued_chat", ModerateQueuedChatReducer),
+  __reducerSchema("mute_chat_operator", MuteChatOperatorReducer),
   __reducerSchema("power", PowerReducer),
+  __reducerSchema("publish_operator_profile", PublishOperatorProfileReducer),
+  __reducerSchema("record_client_analytics", RecordClientAnalyticsReducer),
+  __reducerSchema("redeem_qr_claim", RedeemQrClaimReducer),
   __reducerSchema("reenter_world", ReenterWorldReducer),
+  __reducerSchema("remove_chat_message", RemoveChatMessageReducer),
   __reducerSchema("repair", RepairReducer),
+  __reducerSchema("report_chat_message", ReportChatMessageReducer),
+  __reducerSchema("request_account_deletion", RequestAccountDeletionReducer),
+  __reducerSchema("request_session_admission", RequestSessionAdmissionReducer),
   __reducerSchema("resolve_blackout", ResolveBlackoutReducer),
+  __reducerSchema("revoke_qr_claim", RevokeQrClaimReducer),
+  __reducerSchema("revoke_session_invite", RevokeSessionInviteReducer),
   __reducerSchema("sabotage", SabotageReducer),
+  __reducerSchema("select_character", SelectCharacterReducer),
+  __reducerSchema("send_chat_message", SendChatMessageReducer),
   __reducerSchema("unlock_admin", UnlockAdminReducer),
+  __reducerSchema("unmute_chat_operator", UnmuteChatOperatorReducer),
+  __reducerSchema("unpublish_operator_profile", UnpublishOperatorProfileReducer),
+  __reducerSchema("update_account_preferences", UpdateAccountPreferencesReducer),
   __reducerSchema("update_operator_profile", UpdateOperatorProfileReducer),
   __reducerSchema("update_player_location", UpdatePlayerLocationReducer),
+  __reducerSchema("use_hint", UseHintReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("get_admin_analytics", GetAdminAnalyticsProcedure.params, GetAdminAnalyticsProcedure.returnType),
+  __procedureSchema("get_admin_chat_moderation_queue", GetAdminChatModerationQueueProcedure.params, GetAdminChatModerationQueueProcedure.returnType),
+  __procedureSchema("get_admin_event_log", GetAdminEventLogProcedure.params, GetAdminEventLogProcedure.returnType),
+  __procedureSchema("get_admin_operator_roster", GetAdminOperatorRosterProcedure.params, GetAdminOperatorRosterProcedure.returnType),
 );
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
   tables: typeof tablesSchema.schemaType.tables & {
-    /** @deprecated Use `blackoutContribution` instead. This alias will be removed in the next major version. */
-    readonly "blackout_contribution": Omit<typeof tablesSchema.schemaType.tables["blackoutContribution"], "accessorName"> & { readonly accessorName: "blackout_contribution" };
+    /** @deprecated Use `characterDefinition` instead. This alias will be removed in the next major version. */
+    readonly "character_definition": Omit<typeof tablesSchema.schemaType.tables["characterDefinition"], "accessorName"> & { readonly accessorName: "character_definition" };
+    /** @deprecated Use `commerceProduct` instead. This alias will be removed in the next major version. */
+    readonly "commerce_product": Omit<typeof tablesSchema.schemaType.tables["commerceProduct"], "accessorName"> & { readonly accessorName: "commerce_product" };
+    /** @deprecated Use `gameSession` instead. This alias will be removed in the next major version. */
+    readonly "game_session": Omit<typeof tablesSchema.schemaType.tables["gameSession"], "accessorName"> & { readonly accessorName: "game_session" };
     /** @deprecated Use `marketPrice` instead. This alias will be removed in the next major version. */
     readonly "market_price": Omit<typeof tablesSchema.schemaType.tables["marketPrice"], "accessorName"> & { readonly accessorName: "market_price" };
-    /** @deprecated Use `playerEconomy` instead. This alias will be removed in the next major version. */
-    readonly "player_economy": Omit<typeof tablesSchema.schemaType.tables["playerEconomy"], "accessorName"> & { readonly accessorName: "player_economy" };
-    /** @deprecated Use `regionalBlackout` instead. This alias will be removed in the next major version. */
-    readonly "regional_blackout": Omit<typeof tablesSchema.schemaType.tables["regionalBlackout"], "accessorName"> & { readonly accessorName: "regional_blackout" };
+    /** @deprecated Use `publicOperatorProfile` instead. This alias will be removed in the next major version. */
+    readonly "public_operator_profile": Omit<typeof tablesSchema.schemaType.tables["publicOperatorProfile"], "accessorName"> & { readonly accessorName: "public_operator_profile" };
   };
 };
 
@@ -340,10 +523,11 @@ const REMOTE_MODULE = {
 >;
 
 const tableAccessorAliases = {
-  "blackout_contribution": "blackoutContribution",
+  "character_definition": "characterDefinition",
+  "commerce_product": "commerceProduct",
+  "game_session": "gameSession",
   "market_price": "marketPrice",
-  "player_economy": "playerEconomy",
-  "regional_blackout": "regionalBlackout",
+  "public_operator_profile": "publicOperatorProfile",
 } as const;
 
 function __withTableAccessorAliases<T extends object>(target: T, freeze = false): T {
@@ -364,26 +548,30 @@ function __withTableAccessorAliases<T extends object>(target: T, freeze = false)
 
 type __DbViewBase = __DbConnectionImpl<typeof REMOTE_MODULE>["db"];
 export type DbView = __DbViewBase & {
-  /** @deprecated Use `blackoutContribution` instead. This alias will be removed in the next major version. */
-  readonly "blackout_contribution": __DbViewBase["blackoutContribution"];
+  /** @deprecated Use `characterDefinition` instead. This alias will be removed in the next major version. */
+  readonly "character_definition": __DbViewBase["characterDefinition"];
+  /** @deprecated Use `commerceProduct` instead. This alias will be removed in the next major version. */
+  readonly "commerce_product": __DbViewBase["commerceProduct"];
+  /** @deprecated Use `gameSession` instead. This alias will be removed in the next major version. */
+  readonly "game_session": __DbViewBase["gameSession"];
   /** @deprecated Use `marketPrice` instead. This alias will be removed in the next major version. */
   readonly "market_price": __DbViewBase["marketPrice"];
-  /** @deprecated Use `playerEconomy` instead. This alias will be removed in the next major version. */
-  readonly "player_economy": __DbViewBase["playerEconomy"];
-  /** @deprecated Use `regionalBlackout` instead. This alias will be removed in the next major version. */
-  readonly "regional_blackout": __DbViewBase["regionalBlackout"];
+  /** @deprecated Use `publicOperatorProfile` instead. This alias will be removed in the next major version. */
+  readonly "public_operator_profile": __DbViewBase["publicOperatorProfile"];
 };
 
 type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
-  /** @deprecated Use `blackoutContribution` instead. This alias will be removed in the next major version. */
-  readonly "blackout_contribution": __TablesBase["blackoutContribution"];
+  /** @deprecated Use `characterDefinition` instead. This alias will be removed in the next major version. */
+  readonly "character_definition": __TablesBase["characterDefinition"];
+  /** @deprecated Use `commerceProduct` instead. This alias will be removed in the next major version. */
+  readonly "commerce_product": __TablesBase["commerceProduct"];
+  /** @deprecated Use `gameSession` instead. This alias will be removed in the next major version. */
+  readonly "game_session": __TablesBase["gameSession"];
   /** @deprecated Use `marketPrice` instead. This alias will be removed in the next major version. */
   readonly "market_price": __TablesBase["marketPrice"];
-  /** @deprecated Use `playerEconomy` instead. This alias will be removed in the next major version. */
-  readonly "player_economy": __TablesBase["playerEconomy"];
-  /** @deprecated Use `regionalBlackout` instead. This alias will be removed in the next major version. */
-  readonly "regional_blackout": __TablesBase["regionalBlackout"];
+  /** @deprecated Use `publicOperatorProfile` instead. This alias will be removed in the next major version. */
+  readonly "public_operator_profile": __TablesBase["publicOperatorProfile"];
 };
 
 /** The tables available in this remote SpacetimeDB module. Each table reference doubles as a query builder. */

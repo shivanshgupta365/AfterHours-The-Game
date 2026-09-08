@@ -27,6 +27,10 @@ export function DistrictSummary({
   const isHome = Number(tile.id) === homeTileId;
   const viewLabel =
     viewMode === 'street' ? 'Tactical city' : 'Street view';
+  const integrity = tile.building ? Math.max(0, Math.min(100, tile.buildingHealth ?? 100)) : 0;
+  const capacity = tile.structureCapacity > 0
+    ? Math.max(0, Math.min(100, (tile.structureCount / tile.structureCapacity) * 100))
+    : 0;
 
   return (
     <aside className="ah-district-summary" aria-label="Selected district">
@@ -77,6 +81,7 @@ export function DistrictSummary({
           <dd>
             {tile.building ? `${tile.buildingHealth ?? 100}%` : '—'}
           </dd>
+          <span className="ah-district-meter" role="progressbar" aria-label="Structure integrity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(integrity)}><i style={{ width: `${integrity}%` }} /></span>
         </div>
         <div>
           <dt>
@@ -93,6 +98,7 @@ export function DistrictSummary({
               ? 'Protected core'
               : `${tile.structureCount} / ${tile.structureCapacity} assets`}
           </dd>
+          <span className="ah-district-meter" role="progressbar" aria-label="District asset capacity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(capacity)}><i style={{ width: `${capacity}%` }} /></span>
         </div>
       </dl>
 

@@ -7,8 +7,13 @@ import {
   type InferSchema,
   type ReducerCtx,
 } from "spacetimedb/server";
-import { Timestamp, type ScheduleAt as ScheduleAtValue } from "spacetimedb";
-import { ADMIN_PASSWORD } from "./admin_config";
+import {
+  Identity,
+  Timestamp,
+  type ScheduleAt as ScheduleAtValue,
+} from "spacetimedb";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { GAME_CONFIG } from "./game_config";
 
 const WORLD_ID = GAME_CONFIG.worldId;
@@ -26,6 +31,13 @@ const ADMIN_FAILURE_WINDOW_MICROS = 300_000_000n;
 const ADMIN_LOCKOUT_MICROS = 900_000_000n;
 const ADMIN_MAX_FAILED_ATTEMPTS = 5;
 const PLAYER_KICK_DURATION_MICROS = 900_000_000n;
+const SESSION_COUNT = GAME_CONFIG.sessions.count;
+const SESSION_CAPACITY = GAME_CONFIG.sessions.capacity;
+const QR_CLAIM_LIFETIME_MICROS = 900_000_000n;
+const CHAT_RETENTION_MICROS = GAME_CONFIG.chat.retentionMicros;
+const CHAT_MAINTENANCE_INTERVAL_MICROS = 3_600_000_000n;
+const ANALYTICS_RETENTION_MICROS = 2_592_000_000_000n;
+const DAY_MICROS = 86_400_000_000n;
 
 const resourceTypes = [
   "materials",
@@ -51,6 +63,10 @@ const operatorRoles = [
   "quartermaster",
   "medic",
   "watch",
+  "architect",
+  "cultivator",
+  "engineer",
+  "operator",
 ] as const;
 type OperatorRole = (typeof operatorRoles)[number];
 
@@ -69,7 +85,7 @@ const buildingCosts: Record<
 };
 
 const player = table(
-  { public: true },
+  { public: false },
   {
     identity: t.identity().primaryKey(),
     displayName: t.string(),
@@ -81,11 +97,12 @@ const player = table(
     canAct: t.bool(),
     online: t.bool(),
     actionsTaken: t.u64(),
+    sessionId: t.u8().default(1),
   },
 );
 
 const operatorProfile = table(
-  { public: true },
+  { public: false },
   {
     identity: t.identity().primaryKey(),
     role: t.string(),
@@ -96,7 +113,7 @@ const operatorProfile = table(
 );
 
 const playerLocation = table(
-  { public: true },
+  { public: false },
   {
     identity: t.identity().primaryKey(),
     tileId: t.u32(),
@@ -111,11 +128,12 @@ const presence = table(
     connectionId: t.connectionId().primaryKey(),
     playerIdentity: t.identity().index(),
     connectedAt: t.timestamp(),
+    sessionId: t.u8().default(1),
   },
 );
 
 const inventory = table(
-  { public: true },
+  { public: false },
   {
     identity: t.identity().primaryKey(),
     materials: t.u32(),
@@ -127,7 +145,7 @@ const inventory = table(
 );
 
 const player_economy = table(
-  { name: "player_economy", public: true },
+  { name: "player_economy", public: false },
   {
     identity: t.identity().primaryKey(),
     credits: t.u32(),
@@ -140,7 +158,7 @@ const player_economy = table(
 );
 
 const world = table(
-  { public: true },
+  { public: false },
   {
     id: t.u8().primaryKey(),
     population: t.u32(),
@@ -167,7 +185,7 @@ const world = table(
 );
 
 const tile = table(
-  { public: true },
+  { public: false },
   {
     id: t.u32().primaryKey(),
     q: t.i32(),
@@ -181,7 +199,7 @@ const tile = table(
 );
 
 const building = table(
-  { public: true },
+  { public: false },
   {
     id: t.u64().primaryKey().autoInc(),
     tileId: t.u32().index(),
@@ -195,7 +213,7 @@ const building = table(
 );
 
 const tradeOffer = table(
-  { public: true },
+  { public: false },
   {
     id: t.u64().primaryKey().autoInc(),
     creatorIdentity: t.identity().index(),
@@ -208,6 +226,7 @@ const tradeOffer = table(
     expiresAtMicros: t.u64(),
     acceptedBy: t.identity().optional(),
     acceptedAt: t.timestamp().optional(),
+    sessionId: t.u8().default(1),
   },
 );
 
@@ -225,7 +244,7 @@ const market_price = table(
 );
 
 const regional_blackout = table(
-  { name: "regional_blackout", public: true },
+  { name: "regional_blackout", public: false },
   {
     id: t.u8().primaryKey(),
     sequence: t.u64(),
@@ -242,11 +261,12 @@ const regional_blackout = table(
     restoredAt: t.timestamp().optional(),
     restoredBy: t.identity().optional(),
     resolution: t.string(),
+    sessionId: t.u8().default(1),
   },
 );
 
 const blackout_contribution = table(
-  { name: "blackout_contribution", public: true },
+  { name: "blackout_contribution", public: false },
   {
     id: t.u64().primaryKey().autoInc(),
     blackoutSequence: t.u64().index(),
@@ -254,6 +274,7 @@ const blackout_contribution = table(
     resource: t.string(),
     amount: t.u32(),
     createdAt: t.timestamp(),
+    sessionId: t.u8().default(1),
   },
 );
 
@@ -267,11 +288,12 @@ const worldEvent = table(
     createdAt: t.timestamp(),
     tick: t.u64(),
     pulse: t.u64(),
+    sessionId: t.u8().default(1),
   },
 );
 
 const playerCheckpoint = table(
-  { public: true },
+  { public: false },
   {
     playerIdentity: t.identity().primaryKey(),
     checkpointAt: t.timestamp(),
@@ -285,7 +307,7 @@ const playerCheckpoint = table(
 );
 
 const returnSummary = table(
-  { public: true },
+  { public: false },
   {
     playerIdentity: t.identity().primaryKey(),
     awaySince: t.timestamp(),
@@ -324,6 +346,7 @@ const regionalBlackoutExpirySchedule = table(
     id: t.u64().primaryKey().autoInc(),
     scheduledAt: t.scheduleAt(),
     blackoutSequence: t.u64(),
+    sessionId: t.u8().default(1),
   },
 );
 
@@ -374,6 +397,408 @@ const playerKickExpirySchedule = table(
   },
 );
 
+const game_session = table(
+  { name: "game_session", public: true },
+  {
+    id: t.u8().primaryKey(),
+    label: t.string(),
+    capacity: t.u8(),
+    status: t.string(),
+    createdAt: t.timestamp(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const session_presence = table(
+  { name: "session_presence", public: false },
+  {
+    connectionId: t.connectionId().primaryKey(),
+    playerIdentity: t.identity().index("btree"),
+    sessionId: t.u8().index("btree"),
+    connectedAt: t.timestamp(),
+  },
+);
+
+const preferred_session = table(
+  { name: "preferred_session", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    sessionId: t.u8(),
+    status: t.string(),
+    source: t.string(),
+    queueRequestedAt: t.timestamp().optional(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const session_invite = table(
+  { name: "session_invite", public: false },
+  {
+    codeHash: t.string().primaryKey(),
+    sessionId: t.u8().index("btree"),
+    createdBy: t.identity().index("btree"),
+    createdAt: t.timestamp(),
+    expiresAt: t.timestamp(),
+    maxUses: t.u8(),
+    useCount: t.u8(),
+    revoked: t.bool(),
+  },
+);
+
+const character_definition = table(
+  { name: "character_definition", public: true },
+  {
+    key: t.string().primaryKey(),
+    displayName: t.string(),
+    role: t.string(),
+    premium: t.bool(),
+    boonStat: t.string(),
+    boonPercent: t.i16(),
+    tradeoffStat: t.string(),
+    tradeoffPercent: t.i16(),
+    priceCents: t.u32(),
+    enabled: t.bool(),
+  },
+);
+
+const owned_character = table(
+  { name: "owned_character", public: false },
+  {
+    ownershipKey: t.string().primaryKey(),
+    ownerIdentity: t.identity().index("btree"),
+    characterKey: t.string().index("btree"),
+    source: t.string(),
+    grantedAt: t.timestamp(),
+    revokedAt: t.timestamp().optional(),
+  },
+);
+
+const active_character = table(
+  { name: "active_character", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    characterKey: t.string(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const operator_public_profile_owner = table(
+  { name: "operator_public_profile_owner", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    slug: t.string().unique(),
+  },
+);
+
+const public_operator_profile = table(
+  { name: "public_operator_profile", public: true },
+  {
+    slug: t.string().primaryKey(),
+    displayName: t.string(),
+    role: t.string(),
+    characterKey: t.string(),
+    crest: t.string(),
+    sessionId: t.u8(),
+    legacy: t.u32(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const qr_claim = table(
+  { name: "qr_claim", public: false },
+  {
+    tokenHash: t.string().primaryKey(),
+    issuedBy: t.identity().index("btree"),
+    characterKey: t.string(),
+    createdAt: t.timestamp(),
+    expiresAt: t.timestamp(),
+    claimedBy: t.identity().optional(),
+    claimedAt: t.timestamp().optional(),
+    revoked: t.bool(),
+  },
+);
+
+const qr_issue_rate = table(
+  { name: "qr_issue_rate", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    windowStartedAt: t.timestamp(),
+    issueCount: t.u8(),
+  },
+);
+
+const hint_state = table(
+  { name: "hint_state", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    charges: t.u8(),
+    nextRefillAt: t.timestamp().optional(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const hint_use = table(
+  { name: "hint_use", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    playerIdentity: t.identity().index("btree"),
+    context: t.string(),
+    hintKey: t.string(),
+    usedAt: t.timestamp(),
+    refilledAt: t.timestamp().optional(),
+  },
+);
+
+const hintRefillSchedule = table(
+  { name: "hint_refill_schedule" },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    hintUseId: t.u64().unique(),
+    playerIdentity: t.identity().index("btree"),
+  },
+);
+
+const chat_message = table(
+  { name: "chat_message", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    authorSlug: t.string().index("btree"),
+    displayName: t.string(),
+    content: t.string(),
+    sessionId: t.u8(),
+    createdAt: t.timestamp(),
+  },
+);
+
+const chat_message_owner = table(
+  { name: "chat_message_owner", public: false },
+  {
+    messageId: t.u64().primaryKey(),
+    ownerIdentity: t.identity().index("btree"),
+  },
+);
+
+const chat_moderation_queue = table(
+  { name: "chat_moderation_queue", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    authorIdentity: t.identity().index("btree"),
+    authorSlug: t.string(),
+    content: t.string(),
+    reason: t.string(),
+    status: t.string(),
+    sessionId: t.u8().default(1),
+    createdAt: t.timestamp(),
+    reviewedAt: t.timestamp().optional(),
+    reviewedBy: t.identity().optional(),
+  },
+);
+
+const chat_report = table(
+  { name: "chat_report", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    messageId: t.u64().index("btree"),
+    reporterIdentity: t.identity().index("btree"),
+    reason: t.string(),
+    createdAt: t.timestamp(),
+  },
+);
+
+const chat_mute = table(
+  { name: "chat_mute", public: false },
+  {
+    muteKey: t.string().primaryKey(),
+    ownerIdentity: t.identity().index("btree"),
+    mutedSlug: t.string(),
+    createdAt: t.timestamp(),
+  },
+);
+
+const chat_rate_state = table(
+  { name: "chat_rate_state", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    windowStartedAt: t.timestamp(),
+    messageCount: t.u8(),
+  },
+);
+
+const chatMaintenanceSchedule = table(
+  { name: "chat_maintenance_schedule" },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+  },
+);
+
+const analytics_event = table(
+  { name: "analytics_event", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    name: t.string().index("btree"),
+    actorHash: t.string(),
+    sessionId: t.u8().index("btree"),
+    surface: t.string(),
+    value: t.i64(),
+    createdAt: t.timestamp(),
+  },
+);
+
+const daily_metric = table(
+  { name: "daily_metric", public: false },
+  {
+    key: t.string().primaryKey(),
+    day: t.u64().index("btree"),
+    metric: t.string().index("btree"),
+    sessionId: t.u8(),
+    count: t.u64(),
+    value: t.i64(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const admin_policy = table(
+  { name: "admin_policy", public: false },
+  {
+    id: t.u8().primaryKey(),
+    primaryEmailHash: t.string(),
+    secondaryEmailHash: t.string(),
+    passwordSalt: t.string(),
+    passwordVerifier: t.string(),
+    configuredAt: t.timestamp(),
+    configuredBy: t.identity(),
+  },
+);
+
+const integration_secret = table(
+  { name: "integration_secret", public: false },
+  {
+    key: t.string().primaryKey(),
+    secretHash: t.string(),
+    updatedAt: t.timestamp(),
+    updatedBy: t.identity(),
+  },
+);
+
+const commerce_product = table(
+  { name: "commerce_product", public: true },
+  {
+    key: t.string().primaryKey(),
+    displayName: t.string(),
+    priceCents: t.u32(),
+    currency: t.string(),
+    providerProductId: t.string().default(""),
+    characterKey: t.string().optional(),
+    bundleKeys: t.string(),
+    enabled: t.bool(),
+  },
+);
+
+const player_entitlement = table(
+  { name: "player_entitlement", public: false },
+  {
+    entitlementKey: t.string().primaryKey(),
+    ownerIdentity: t.identity().index("btree"),
+    productKey: t.string(),
+    sourceReceiptId: t.string(),
+    grantedAt: t.timestamp(),
+    revokedAt: t.timestamp().optional(),
+  },
+);
+
+const payment_attempt = table(
+  { name: "payment_attempt", public: false },
+  {
+    checkoutId: t.string().primaryKey(),
+    ownerIdentity: t.identity().index("btree"),
+    productKey: t.string(),
+    amountCents: t.u32(),
+    currency: t.string(),
+    providerProductId: t.string().default(""),
+    status: t.string(),
+    createdAt: t.timestamp(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const payment_receipt = table(
+  { name: "payment_receipt", public: false },
+  {
+    receiptId: t.string().primaryKey(),
+    checkoutId: t.string().index("btree"),
+    eventType: t.string(),
+    payloadDigest: t.string(),
+    processedAt: t.timestamp(),
+    processedBy: t.identity(),
+  },
+);
+
+const account_link = table(
+  { name: "account_link", public: false },
+  {
+    codeHash: t.string().primaryKey(),
+    legacyIdentity: t.identity().index("btree"),
+    createdAt: t.timestamp(),
+    expiresAt: t.timestamp(),
+    claimedBy: t.identity().optional(),
+    claimedAt: t.timestamp().optional(),
+  },
+);
+
+const account_deletion_audit = table(
+  { name: "account_deletion_audit", public: false },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    subjectHash: t.string().index("btree"),
+    sessionId: t.u8(),
+    requestedAt: t.timestamp(),
+    disposition: t.string(),
+  },
+);
+
+const verified_account = table(
+  { name: "verified_account", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    issuer: t.string(),
+    emailHash: t.string(),
+    lastVerifiedAt: t.timestamp(),
+  },
+);
+
+const account_preferences = table(
+  { name: "account_preferences", public: false },
+  {
+    identity: t.identity().primaryKey(),
+    theme: t.string(),
+    guideStep: t.u8(),
+    guideCompleted: t.bool(),
+    updatedAt: t.timestamp(),
+  },
+);
+
+const module_config = table(
+  { name: "module_config", public: false },
+  {
+    id: t.u8().primaryKey(),
+    ownerIdentity: t.identity(),
+    initializedAt: t.timestamp(),
+  },
+);
+
+const auth_policy = table(
+  { name: "auth_policy", public: false },
+  {
+    id: t.u8().primaryKey(),
+    issuer: t.string(),
+    audience: t.string(),
+    configuredAt: t.timestamp(),
+    configuredBy: t.identity(),
+  },
+);
+
 const spacetimedb = schema({
   player,
   operatorProfile,
@@ -398,6 +823,41 @@ const spacetimedb = schema({
   adminAccessExpirySchedule,
   player_access_state,
   playerKickExpirySchedule,
+  game_session,
+  session_presence,
+  preferred_session,
+  session_invite,
+  character_definition,
+  owned_character,
+  active_character,
+  operator_public_profile_owner,
+  public_operator_profile,
+  qr_claim,
+  qr_issue_rate,
+  hint_state,
+  hint_use,
+  hintRefillSchedule,
+  chat_message,
+  chat_message_owner,
+  chat_moderation_queue,
+  chat_report,
+  chat_mute,
+  chat_rate_state,
+  chatMaintenanceSchedule,
+  analytics_event,
+  daily_metric,
+  admin_policy,
+  integration_secret,
+  commerce_product,
+  player_entitlement,
+  payment_attempt,
+  payment_receipt,
+  account_link,
+  account_deletion_audit,
+  verified_account,
+  account_preferences,
+  module_config,
+  auth_policy,
 });
 
 export default spacetimedb;
@@ -420,6 +880,12 @@ type AdminAccessRow = NonNullable<
 >;
 type PlayerAccessStateRow = NonNullable<
   ReturnType<GameCtx["db"]["player_access_state"]["identity"]["find"]>
+>;
+type PreferredSessionRow = NonNullable<
+  ReturnType<GameCtx["db"]["preferred_session"]["identity"]["find"]>
+>;
+type HintStateRow = NonNullable<
+  ReturnType<GameCtx["db"]["hint_state"]["identity"]["find"]>
 >;
 
 const AdminAccessStatusRow = t.row("AdminAccessStatusRow", {
@@ -446,6 +912,49 @@ const AdminPlayerAccessRow = t.row("AdminPlayerAccessRow", {
   kickedUntil: t.timestamp().optional(),
   kickedBy: t.identity().optional(),
   updatedAt: t.timestamp(),
+});
+
+const SessionStatusRow = t.row("SessionStatusRow", {
+  id: t.u8().primaryKey(),
+  label: t.string(),
+  capacity: t.u8(),
+  onlineCount: t.u8(),
+  status: t.string(),
+  preferred: t.bool(),
+  admissionStatus: t.string(),
+  admissionUpdatedAt: t.timestamp().optional(),
+});
+
+const HintStatusRow = t.row("HintStatusRow", {
+  identity: t.identity().primaryKey(),
+  charges: t.u8(),
+  nextRefillAt: t.timestamp().optional(),
+  lastHintKey: t.string(),
+  lastHintContext: t.string(),
+});
+
+const PublicLeaderboardRow = t.row("PublicLeaderboardRow", {
+  slug: t.string().primaryKey(),
+  displayName: t.string(),
+  characterKey: t.string(),
+  legacy: t.u32(),
+  reputation: t.i32(),
+  sessionId: t.u8(),
+});
+
+const AdminOperatorRosterRow = t.row("AdminOperatorRosterRow", {
+  identity: t.identity().primaryKey(),
+  displayName: t.string(),
+  role: t.string(),
+  online: t.bool(),
+  lastSeenAt: t.timestamp(),
+  credits: t.u32(),
+  legacy: t.u32(),
+  reputation: t.i32(),
+  heat: t.u32(),
+  protectionUntil: t.timestamp(),
+  accessState: t.string(),
+  kickedUntil: t.timestamp().optional(),
 });
 
 type TileSeed = {
@@ -533,6 +1042,169 @@ const resourceTileIds = tileSeeds
   .filter((seed) => seed.resource !== "civic")
   .map((seed) => seed.id);
 
+// Keep each catalog row on one line so the role/price contract is easy to audit.
+// prettier-ignore
+const characterSeeds = [
+  ["architect", "Architect", "architect", false, "structure", "repair", 0],
+  ["cultivator", "Cultivator", "cultivator", false, "food", "power", 0],
+  ["systems-engineer", "Systems Engineer", "engineer", false, "repair", "cooldown", 0],
+  ["grid-operator", "Grid Operator", "operator", false, "power", "food", 0],
+  ["civic-medic", "Civic Medic", "medic", false, "defense", "production", 0],
+  ["retrofit-architect", "Retrofit Architect", "architect", true, "shelter", "reactor", 299],
+  ["night-garden-cultivator", "Night-Garden Cultivator", "cultivator", true, "food", "power", 299],
+  ["relay-engineer", "Relay Engineer", "engineer", true, "repair", "cooldown", 299],
+  ["storm-operator", "Storm Operator", "operator", true, "power", "food", 299],
+  ["field-medic", "Field Medic", "medic", true, "defense", "repair", 299],
+] as const;
+
+const freeCharacterKeys = characterSeeds
+  .filter((seed) => !seed[3])
+  .map((seed) => seed[0]);
+
+const allowedAnalyticsEvents = [
+  "landing_view",
+  "poster_opened",
+  "role_selected",
+  "auth_started",
+  "auth_completed",
+  "guide_started",
+  "guide_completed",
+  "lobby_entered",
+  "qr_claimed",
+  "store_viewed",
+  "ad_impression",
+  "ad_clicked",
+] as const;
+
+function hashValue(value: string): string {
+  return bytesToHex(sha256(utf8ToBytes(value)));
+}
+
+function identityKey(identity: GameCtx["sender"]): string {
+  return identity.toHexString();
+}
+
+function ownedCharacterKey(
+  identity: GameCtx["sender"],
+  characterKey: string,
+): string {
+  return hashValue(`${identityKey(identity)}|character|${characterKey}`);
+}
+
+function entitlementKey(
+  identity: GameCtx["sender"],
+  productKey: string,
+): string {
+  return hashValue(`${identityKey(identity)}|entitlement|${productKey}`);
+}
+
+function muteKey(identity: GameCtx["sender"], slug: string): string {
+  return hashValue(`${identityKey(identity)}|mute|${slug}`);
+}
+
+function validSessionId(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= SESSION_COUNT;
+}
+
+function tileIdForSession(baseId: number, sessionId: number): number {
+  return sessionId === 1 ? baseId : (sessionId - 1) * 100 + baseId;
+}
+
+function sessionIdForTile(tileId: number): number {
+  if (tileId >= 1 && tileId <= 19) return 1;
+  const sessionId = Math.floor(tileId / 100) + 1;
+  return validSessionId(sessionId) ? sessionId : 0;
+}
+
+function sessionIdForIdentity(ctx: GameCtx, identity = ctx.sender): number {
+  const joined = ctx.db.player.identity.find(identity);
+  if (joined && validSessionId(joined.sessionId)) return joined.sessionId;
+  const preferred = ctx.db.preferred_session.identity.find(identity);
+  return preferred && validSessionId(preferred.sessionId)
+    ? preferred.sessionId
+    : WORLD_ID;
+}
+
+function jwtEmail(ctx: GameCtx): string | undefined {
+  const value = ctx.senderAuth.jwt?.fullPayload.email;
+  if (typeof value !== "string") return undefined;
+  const email = value.trim().toLowerCase();
+  return email.length > 3 && email.includes("@") ? email : undefined;
+}
+
+function hasVerifiedJwt(ctx: GameCtx): boolean {
+  if (!ctx.senderAuth.hasJWT || !ctx.senderAuth.jwt) return false;
+  const verified = ctx.senderAuth.jwt.fullPayload.email_verified;
+  return verified === true || verified === "true";
+}
+
+function requireVerifiedAccount(ctx: GameCtx): string {
+  const email = jwtEmail(ctx);
+  const jwt = ctx.senderAuth.jwt;
+  const policy = ctx.db.auth_policy.id.find(1);
+  if (
+    !email ||
+    !hasVerifiedJwt(ctx) ||
+    !jwt ||
+    !policy ||
+    jwt.issuer !== policy.issuer ||
+    !jwt.audience.includes(policy.audience)
+  ) {
+    fail("A verified account is required for this action.");
+  }
+  const existing = ctx.db.verified_account.identity.find(ctx.sender);
+  const next = {
+    identity: ctx.sender,
+    issuer: jwt.issuer,
+    emailHash: hashValue(email),
+    lastVerifiedAt: ctx.timestamp,
+  };
+  if (existing) ctx.db.verified_account.identity.update(next);
+  else ctx.db.verified_account.insert(next);
+  return email;
+}
+
+function requireDatabaseOwner(ctx: GameCtx): void {
+  const config = ctx.db.module_config.id.find(1);
+  if (!config || !ctx.sender.isEqual(config.ownerIdentity)) {
+    fail("Only the database owner may configure this policy.");
+  }
+}
+
+function validateSha256(value: string, label: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(normalized)) {
+    fail(`${label} must be a lowercase SHA-256 digest.`);
+  }
+  return normalized;
+}
+
+function cleanOpaqueToken(value: string, label: string): string {
+  const token = value.trim();
+  if (token.length < 24 || token.length > 256) {
+    fail(`${label} must contain between 24 and 256 characters.`);
+  }
+  return token;
+}
+
+function cleanSlug(value: string): string {
+  const slug = value.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?$/.test(slug)) {
+    fail(
+      "Public profile slug must contain 3-32 lowercase letters, numbers, or hyphens.",
+    );
+  }
+  return slug;
+}
+
+function cleanReason(value: string): string {
+  const reason = value.trim().replace(/\s+/g, " ");
+  if (reason.length < 3 || reason.length > 160) {
+    fail("Reason must contain between 3 and 160 characters.");
+  }
+  return reason;
+}
+
 function fail(message: string): never {
   throw new SenderError(message);
 }
@@ -591,8 +1263,7 @@ function effectivePlayerAccessState(
   }
   if (
     access.kickedUntil &&
-    ctx.timestamp.microsSinceUnixEpoch <
-      access.kickedUntil.microsSinceUnixEpoch
+    ctx.timestamp.microsSinceUnixEpoch < access.kickedUntil.microsSinceUnixEpoch
   ) {
     return "kicked";
   }
@@ -608,10 +1279,7 @@ function storedPlayerAccessState(
   return "active";
 }
 
-function writePlayerAccessState(
-  ctx: GameCtx,
-  row: PlayerAccessStateRow,
-): void {
+function writePlayerAccessState(ctx: GameCtx, row: PlayerAccessStateRow): void {
   const existing = ctx.db.player_access_state.identity.find(row.identity);
   if (existing) ctx.db.player_access_state.identity.update(row);
   else ctx.db.player_access_state.insert(row);
@@ -628,18 +1296,26 @@ function clearPlayerKickExpirySchedules(
   }
 }
 
-function removePlayerPresence(
-  ctx: GameCtx,
-  identity: GameCtx["sender"],
-): void {
+function removePlayerPresence(ctx: GameCtx, identity: GameCtx["sender"]): void {
+  const freedSessions: number[] = [];
   for (const connected of [
     ...ctx.db.presence.playerIdentity.filter(identity),
   ]) {
     ctx.db.presence.connectionId.delete(connected.connectionId);
   }
+  for (const connected of [
+    ...ctx.db.session_presence.playerIdentity.filter(identity),
+  ]) {
+    if (!freedSessions.includes(connected.sessionId)) {
+      freedSessions.push(connected.sessionId);
+    }
+    ctx.db.session_presence.connectionId.delete(connected.connectionId);
+  }
+  for (const sessionId of freedSessions) promoteSessionQueue(ctx, sessionId);
 }
 
 function ensureCurrentPresence(ctx: GameCtx): void {
+  const sessionId = sessionIdForIdentity(ctx);
   if (
     ctx.connectionId &&
     !ctx.db.presence.connectionId.find(ctx.connectionId)
@@ -648,17 +1324,27 @@ function ensureCurrentPresence(ctx: GameCtx): void {
       connectionId: ctx.connectionId,
       playerIdentity: ctx.sender,
       connectedAt: ctx.timestamp,
+      sessionId,
     });
   }
+  ensureSessionPresence(ctx, sessionId);
 }
 
 function requireAuthorizedAdmin(ctx: GameCtx): AdminAccessRow {
   const access = ctx.db.admin_access.identity.find(ctx.sender);
+  const policy = ctx.db.admin_policy.id.find(1);
+  const email = jwtEmail(ctx);
+  const emailHash = email ? hashValue(email) : "";
+  const configuredIdentity =
+    policy !== null &&
+    hasVerifiedJwt(ctx) &&
+    (emailHash === policy.primaryEmailHash ||
+      emailHash === policy.secondaryEmailHash);
   if (
+    !configuredIdentity ||
     !access?.authorized ||
     !access.expiresAt ||
-    ctx.timestamp.microsSinceUnixEpoch >=
-      access.expiresAt.microsSinceUnixEpoch
+    ctx.timestamp.microsSinceUnixEpoch >= access.expiresAt.microsSinceUnixEpoch
   ) {
     fail("Unlock the protected admin console before moderating players.");
   }
@@ -696,8 +1382,8 @@ function consumeMove(ctx: GameCtx): void {
   });
 }
 
-function requireWorld(ctx: GameCtx) {
-  const row = ctx.db.world.id.find(WORLD_ID);
+function requireWorld(ctx: GameCtx, sessionId = sessionIdForIdentity(ctx)) {
+  const row = ctx.db.world.id.find(sessionId);
   if (!row) fail("The world has not been initialized.");
   return row;
 }
@@ -708,7 +1394,10 @@ function requireInventory(ctx: GameCtx, identity = ctx.sender): InventoryRow {
   return row;
 }
 
-function timestampAfter(timestamp: GameCtx["timestamp"], delta: bigint): Timestamp {
+function timestampAfter(
+  timestamp: GameCtx["timestamp"],
+  delta: bigint,
+): Timestamp {
   return new Timestamp(timestamp.microsSinceUnixEpoch + delta);
 }
 
@@ -739,14 +1428,429 @@ function connectedPlayerCount(ctx: GameCtx): number {
     );
     if (effectivePlayerAccessState(ctx, access) !== "active") continue;
     if (
-      !identities.some((identity) =>
-        identity.isEqual(connected.playerIdentity),
-      )
+      !identities.some((identity) => identity.isEqual(connected.playerIdentity))
     ) {
       identities.push(connected.playerIdentity);
     }
   }
   return identities.length;
+}
+
+function connectedSessionPlayerCount(ctx: GameCtx, sessionId: number): number {
+  const identities: string[] = [];
+  for (const connected of ctx.db.session_presence.sessionId.filter(sessionId)) {
+    const access = ctx.db.player_access_state.identity.find(
+      connected.playerIdentity,
+    );
+    if (effectivePlayerAccessState(ctx, access) !== "active") continue;
+    const key = identityKey(connected.playerIdentity);
+    if (!identities.includes(key)) identities.push(key);
+  }
+  return identities.length;
+}
+
+function writePreferredSession(ctx: GameCtx, row: PreferredSessionRow): void {
+  const existing = ctx.db.preferred_session.identity.find(row.identity);
+  if (existing) ctx.db.preferred_session.identity.update(row);
+  else ctx.db.preferred_session.insert(row);
+}
+
+function chooseLeastFullSession(ctx: GameCtx): number {
+  let selected = 0;
+  let smallest = SESSION_CAPACITY + 1;
+  for (let id = 1; id <= SESSION_COUNT; id += 1) {
+    const session = ctx.db.game_session.id.find(id);
+    if (!session || session.status !== "open") continue;
+    const count = connectedSessionPlayerCount(ctx, id);
+    if (count < session.capacity && count < smallest) {
+      selected = id;
+      smallest = count;
+    }
+  }
+  return selected;
+}
+
+function promoteSessionQueue(ctx: GameCtx, sessionId: number): void {
+  const session = ctx.db.game_session.id.find(sessionId);
+  if (
+    !session ||
+    session.status !== "open" ||
+    connectedSessionPlayerCount(ctx, sessionId) >= session.capacity
+  )
+    return;
+  const queued = [...ctx.db.preferred_session.iter()]
+    .filter(
+      (row) =>
+        row.status === "queued" &&
+        (row.sessionId === sessionId || row.sessionId === 0) &&
+        row.queueRequestedAt !== undefined,
+    )
+    .sort((left, right) => {
+      const leftAt = left.queueRequestedAt?.microsSinceUnixEpoch ?? 0n;
+      const rightAt = right.queueRequestedAt?.microsSinceUnixEpoch ?? 0n;
+      if (leftAt < rightAt) return -1;
+      if (leftAt > rightAt) return 1;
+      return identityKey(left.identity) < identityKey(right.identity) ? -1 : 1;
+    })[0];
+  if (!queued) return;
+  ctx.db.preferred_session.identity.update({
+    ...queued,
+    sessionId,
+    status: "assigned",
+    source: queued.source === "invite" ? "invite" : "queue",
+    queueRequestedAt: undefined,
+    updatedAt: ctx.timestamp,
+  });
+}
+
+function ensureSessionAssignment(ctx: GameCtx, inviteToken?: string): number {
+  ensureV2State(ctx);
+  const existingPlayer = ctx.db.player.identity.find(ctx.sender);
+  const existingPreference = ctx.db.preferred_session.identity.find(ctx.sender);
+  let selected = 0;
+  let source = "auto";
+  let invite: ReturnType<GameCtx["db"]["session_invite"]["codeHash"]["find"]> =
+    null;
+
+  if (inviteToken && inviteToken.trim().length > 0) {
+    const cleanToken = cleanOpaqueToken(inviteToken, "Invite code");
+    invite = ctx.db.session_invite.codeHash.find(hashValue(cleanToken));
+    if (
+      !invite ||
+      invite.revoked ||
+      invite.useCount >= invite.maxUses ||
+      ctx.timestamp.microsSinceUnixEpoch >=
+        invite.expiresAt.microsSinceUnixEpoch
+    ) {
+      fail("This session invite is invalid or expired.");
+    }
+    selected = invite.sessionId;
+    source = "invite";
+  } else if (
+    existingPreference &&
+    validSessionId(existingPreference.sessionId)
+  ) {
+    selected = existingPreference.sessionId;
+    source = existingPreference.source === "invite" ? "invite" : "sticky";
+  } else if (existingPlayer && validSessionId(existingPlayer.sessionId)) {
+    selected = existingPlayer.sessionId;
+    source = "sticky";
+  } else {
+    selected = chooseLeastFullSession(ctx);
+  }
+
+  const alreadyOccupiesSelected =
+    existingPlayer?.online === true && existingPlayer.sessionId === selected;
+  const selectedSession = selected
+    ? ctx.db.game_session.id.find(selected)
+    : undefined;
+  if (
+    !selectedSession ||
+    selectedSession.status !== "open" ||
+    (!alreadyOccupiesSelected &&
+      connectedSessionPlayerCount(ctx, selected) >= selectedSession.capacity)
+  ) {
+    writePreferredSession(ctx, {
+      identity: ctx.sender,
+      sessionId: validSessionId(selected) ? selected : 0,
+      status: "queued",
+      source,
+      queueRequestedAt: ctx.timestamp,
+      updatedAt: ctx.timestamp,
+    });
+    return 0;
+  }
+
+  writePreferredSession(ctx, {
+    identity: ctx.sender,
+    sessionId: selected,
+    status: "assigned",
+    source,
+    queueRequestedAt: undefined,
+    updatedAt: ctx.timestamp,
+  });
+  if (invite) {
+    ctx.db.session_invite.codeHash.update({
+      ...invite,
+      useCount: invite.useCount + 1,
+    });
+  }
+  return selected;
+}
+
+function ensureSessionPresence(ctx: GameCtx, sessionId: number): void {
+  if (!ctx.connectionId) return;
+  const existing = ctx.db.session_presence.connectionId.find(ctx.connectionId);
+  const next = {
+    connectionId: ctx.connectionId,
+    playerIdentity: ctx.sender,
+    sessionId,
+    connectedAt: ctx.timestamp,
+  };
+  if (existing) ctx.db.session_presence.connectionId.update(next);
+  else ctx.db.session_presence.insert(next);
+}
+
+function seedWorld(ctx: GameCtx, sessionId: number): void {
+  if (!ctx.db.world.id.find(sessionId)) {
+    ctx.db.world.insert({
+      id: sessionId,
+      population: GAME_CONFIG.worldStart.population,
+      populationCap: GAME_CONFIG.worldStart.basePopulationCap,
+      food: GAME_CONFIG.worldStart.food,
+      power: GAME_CONFIG.worldStart.power,
+      stability: GAME_CONFIG.worldStart.stability,
+      activeBuildings: 0,
+      ageTicks: 0n,
+      tickCount: 0n,
+      pulseCount: 0n,
+      tradeCount: 0n,
+      blackoutCount: 0n,
+      structuresBuilt: 0n,
+      lastPulseDieOne: 0,
+      lastPulseDieTwo: 0,
+      lastPulseTotal: 0,
+      lastTickAt: ctx.timestamp,
+      lastPulseAt: ctx.timestamp,
+      blackoutActive: false,
+      blackoutDistrict: "",
+      blackoutStartedAt: ctx.timestamp,
+    });
+  }
+}
+
+function ensureV2State(ctx: GameCtx): void {
+  for (let sessionId = 1; sessionId <= SESSION_COUNT; sessionId += 1) {
+    if (!ctx.db.game_session.id.find(sessionId)) {
+      ctx.db.game_session.insert({
+        id: sessionId,
+        label: `Night Shift ${String(sessionId).padStart(2, "0")}`,
+        capacity: SESSION_CAPACITY,
+        status: "open",
+        createdAt: ctx.timestamp,
+        updatedAt: ctx.timestamp,
+      });
+    }
+    seedWorld(ctx, sessionId);
+    for (const seed of tileSeeds) {
+      const id = tileIdForSession(seed.id, sessionId);
+      if (!ctx.db.tile.id.find(id)) {
+        ctx.db.tile.insert({
+          ...seed,
+          id,
+          online: true,
+          structureCount: 0,
+        });
+      }
+    }
+  }
+
+  for (const seed of characterSeeds) {
+    if (ctx.db.character_definition.key.find(seed[0])) continue;
+    ctx.db.character_definition.insert({
+      key: seed[0],
+      displayName: seed[1],
+      role: seed[2],
+      premium: seed[3],
+      boonStat: seed[4],
+      boonPercent: 10,
+      tradeoffStat: seed[5],
+      tradeoffPercent: -10,
+      priceCents: seed[6],
+      enabled: true,
+    });
+    if (seed[3]) {
+      ctx.db.commerce_product.insert({
+        key: `character:${seed[0]}`,
+        displayName: seed[1],
+        priceCents: seed[6],
+        currency: "USD",
+        providerProductId: "",
+        characterKey: seed[0],
+        bundleKeys: "",
+        enabled: true,
+      });
+    }
+  }
+  if (!ctx.db.commerce_product.key.find("bundle:premium-five")) {
+    ctx.db.commerce_product.insert({
+      key: "bundle:premium-five",
+      displayName: "Premium Operator Five-Pack",
+      priceCents: 999,
+      currency: "USD",
+      providerProductId: "",
+      characterKey: undefined,
+      bundleKeys: characterSeeds
+        .filter((seed) => seed[3])
+        .map((seed) => seed[0])
+        .join(","),
+      enabled: true,
+    });
+  }
+  if (ctx.db.chatMaintenanceSchedule.count() === 0n) {
+    ctx.db.chatMaintenanceSchedule.insert({
+      id: 0n,
+      scheduledAt: ScheduleAt.interval(CHAT_MAINTENANCE_INTERVAL_MICROS),
+    });
+  }
+}
+
+function grantCharacter(
+  ctx: GameCtx,
+  identity: GameCtx["sender"],
+  characterKey: string,
+  source: string,
+): void {
+  const definition = ctx.db.character_definition.key.find(characterKey);
+  if (!definition?.enabled) fail("Character is unavailable.");
+  const key = ownedCharacterKey(identity, characterKey);
+  const existing = ctx.db.owned_character.ownershipKey.find(key);
+  if (existing && !existing.revokedAt) return;
+  const row = {
+    ownershipKey: key,
+    ownerIdentity: identity,
+    characterKey,
+    source,
+    grantedAt: ctx.timestamp,
+    revokedAt: undefined,
+  };
+  if (existing) ctx.db.owned_character.ownershipKey.update(row);
+  else ctx.db.owned_character.insert(row);
+}
+
+function ensureCharacterState(ctx: GameCtx, identity = ctx.sender): void {
+  ensureV2State(ctx);
+  for (const characterKey of freeCharacterKeys) {
+    grantCharacter(ctx, identity, characterKey, "base_roster");
+  }
+  if (!ctx.db.active_character.identity.find(identity)) {
+    const profile = ctx.db.operatorProfile.identity.find(identity);
+    const defaultCharacter =
+      profile?.role === "builder" || profile?.role === "architect"
+        ? "architect"
+        : profile?.role === "quartermaster" || profile?.role === "cultivator"
+          ? "cultivator"
+          : profile?.role === "engineer"
+            ? "systems-engineer"
+            : profile?.role === "medic"
+              ? "civic-medic"
+              : "grid-operator";
+    ctx.db.active_character.insert({
+      identity,
+      characterKey: defaultCharacter,
+      updatedAt: ctx.timestamp,
+    });
+  }
+  if (!ctx.db.hint_state.identity.find(identity)) {
+    ctx.db.hint_state.insert({
+      identity,
+      charges: GAME_CONFIG.hints.maxCharges,
+      nextRefillAt: undefined,
+      updatedAt: ctx.timestamp,
+    });
+  }
+}
+
+function characterModifierPercent(
+  ctx: GameCtx,
+  stat: string,
+  identity = ctx.sender,
+): number {
+  const active = ctx.db.active_character.identity.find(identity);
+  if (!active) return 0;
+  const definition = ctx.db.character_definition.key.find(active.characterKey);
+  if (!definition?.enabled) return 0;
+  let modifier = 0;
+  if (definition.boonStat === stat) modifier += definition.boonPercent;
+  if (definition.tradeoffStat === stat) modifier += definition.tradeoffPercent;
+  return clamp(modifier, -50, 50);
+}
+
+function characterAdjustedAmount(
+  ctx: GameCtx,
+  stat: string,
+  base: number,
+  identity = ctx.sender,
+): number {
+  const percent = characterModifierPercent(ctx, stat, identity);
+  const adjusted = (base * (100 + percent)) / 100;
+  return Math.max(0, percent >= 0 ? Math.ceil(adjusted) : Math.floor(adjusted));
+}
+
+function characterAdjustedDuration(
+  ctx: GameCtx,
+  stat: string,
+  baseMicros: bigint,
+  beneficialWhenLonger: boolean,
+): bigint {
+  const modifier = characterModifierPercent(ctx, stat);
+  const effective = beneficialWhenLonger ? modifier : -modifier;
+  return (baseMicros * BigInt(100 + effective)) / 100n;
+}
+
+function syncPublicProfile(ctx: GameCtx, identity = ctx.sender): void {
+  const owner = ctx.db.operator_public_profile_owner.identity.find(identity);
+  if (!owner) return;
+  const playerRow = ctx.db.player.identity.find(identity);
+  const operator = ctx.db.operatorProfile.identity.find(identity);
+  const active = ctx.db.active_character.identity.find(identity);
+  const economy = ctx.db.player_economy.identity.find(identity);
+  if (!playerRow || !operator || !active || !economy) return;
+  const next = {
+    slug: owner.slug,
+    displayName: playerRow.displayName,
+    role: operator.role,
+    characterKey: active.characterKey,
+    crest: operator.crest,
+    sessionId: playerRow.sessionId,
+    legacy: economy.legacy,
+    updatedAt: ctx.timestamp,
+  };
+  const existing = ctx.db.public_operator_profile.slug.find(owner.slug);
+  if (existing) ctx.db.public_operator_profile.slug.update(next);
+  else ctx.db.public_operator_profile.insert(next);
+}
+
+function writeHintState(ctx: GameCtx, row: HintStateRow): void {
+  const existing = ctx.db.hint_state.identity.find(row.identity);
+  if (existing) ctx.db.hint_state.identity.update(row);
+  else ctx.db.hint_state.insert(row);
+}
+
+function recordAnalytics(
+  ctx: GameCtx,
+  name: string,
+  surface: string,
+  value: bigint = 1n,
+  sessionId = sessionIdForIdentity(ctx),
+  actorIdentity: GameCtx["sender"] | undefined = ctx.sender,
+): void {
+  const actorHash = actorIdentity
+    ? hashValue(`afterhours-analytics-v2|${identityKey(actorIdentity)}`)
+    : "";
+  ctx.db.analytics_event.insert({
+    id: 0n,
+    name,
+    actorHash,
+    sessionId: validSessionId(sessionId) ? sessionId : 0,
+    surface,
+    value,
+    createdAt: ctx.timestamp,
+  });
+  const day = ctx.timestamp.microsSinceUnixEpoch / DAY_MICROS;
+  const metricKey = `${day}:${name}:${sessionId}`;
+  const metric = ctx.db.daily_metric.key.find(metricKey);
+  const next = {
+    key: metricKey,
+    day,
+    metric: name,
+    sessionId: validSessionId(sessionId) ? sessionId : 0,
+    count: (metric?.count ?? 0n) + 1n,
+    value: (metric?.value ?? 0n) + value,
+    updatedAt: ctx.timestamp,
+  };
+  if (metric) ctx.db.daily_metric.key.update(next);
+  else ctx.db.daily_metric.insert(next);
 }
 
 function ensurePlayerEconomy(
@@ -784,7 +1888,7 @@ function updatePlayerEconomy(
   const current = ensurePlayerEconomy(ctx, identity);
   const credits = current.credits + (changes.creditsDelta ?? 0);
   if (credits < 0 || credits > GAME_CONFIG.maxCredits) {
-    fail("USD balance would exceed the allowed range.");
+    fail("City Credits balance would exceed the allowed range.");
   }
   const next = {
     ...current,
@@ -803,6 +1907,7 @@ function updatePlayerEconomy(
     updatedAt: ctx.timestamp,
   };
   ctx.db.player_economy.identity.update(next);
+  syncPublicProfile(ctx, identity);
   return next;
 }
 
@@ -813,9 +1918,7 @@ function marketValues(resource: ResourceType, scarce: boolean) {
     baseBuyPrice: base.buy,
     baseSellPrice: base.sell,
     buyPrice: scarce ? Math.ceil((base.buy * multiplier) / 100) : base.buy,
-    sellPrice: scarce
-      ? Math.ceil((base.sell * multiplier) / 100)
-      : base.sell,
+    sellPrice: scarce ? Math.ceil((base.sell * multiplier) / 100) : base.sell,
   };
 }
 
@@ -847,10 +1950,13 @@ function ensureMarketPrices(
   }
 }
 
-function ensureRegionalBlackout(ctx: GameCtx): RegionalBlackoutRow {
-  const existing = ctx.db.regional_blackout.id.find(WORLD_ID);
+function ensureRegionalBlackout(
+  ctx: GameCtx,
+  sessionId = sessionIdForIdentity(ctx),
+): RegionalBlackoutRow {
+  const existing = ctx.db.regional_blackout.id.find(sessionId);
   if (existing) return existing;
-  const currentWorld = requireWorld(ctx);
+  const currentWorld = requireWorld(ctx, sessionId);
   const district = currentWorld.blackoutActive
     ? currentWorld.blackoutDistrict
     : "";
@@ -861,7 +1967,7 @@ function ensureRegionalBlackout(ctx: GameCtx): RegionalBlackoutRow {
     ? currentWorld.blackoutStartedAt
     : ctx.timestamp;
   return ctx.db.regional_blackout.insert({
-    id: WORLD_ID,
+    id: sessionId,
     sequence:
       currentWorld.blackoutActive && currentWorld.blackoutCount > 0n
         ? currentWorld.blackoutCount
@@ -881,6 +1987,7 @@ function ensureRegionalBlackout(ctx: GameCtx): RegionalBlackoutRow {
     restoredAt: undefined,
     restoredBy: undefined,
     resolution: currentWorld.blackoutActive ? "active" : "none",
+    sessionId,
   });
 }
 
@@ -888,7 +1995,9 @@ function scheduleHasInterval(
   scheduledAt: ScheduleAtValue,
   interval: bigint,
 ): boolean {
-  return scheduledAt.tag === "Interval" && scheduledAt.value.micros === interval;
+  return (
+    scheduledAt.tag === "Interval" && scheduledAt.value.micros === interval
+  );
 }
 
 function scheduleHasTime(
@@ -901,11 +2010,14 @@ function scheduleHasTime(
   );
 }
 
-function clearBlackoutExpirySchedules(ctx: GameCtx): void {
-  for (const schedule of [
-    ...ctx.db.regionalBlackoutExpirySchedule.iter(),
-  ]) {
-    ctx.db.regionalBlackoutExpirySchedule.id.delete(schedule.id);
+function clearBlackoutExpirySchedules(
+  ctx: GameCtx,
+  sessionId = sessionIdForIdentity(ctx),
+): void {
+  for (const schedule of [...ctx.db.regionalBlackoutExpirySchedule.iter()]) {
+    if (schedule.sessionId === sessionId) {
+      ctx.db.regionalBlackoutExpirySchedule.id.delete(schedule.id);
+    }
   }
 }
 
@@ -918,7 +2030,9 @@ function ensureSchedules(ctx: GameCtx): void {
     });
   } else {
     for (const schedule of tickSchedules) {
-      if (!scheduleHasInterval(schedule.scheduledAt, WORLD_TICK_INTERVAL_MICROS)) {
+      if (
+        !scheduleHasInterval(schedule.scheduledAt, WORLD_TICK_INTERVAL_MICROS)
+      ) {
         ctx.db.worldTickSchedule.id.update({
           ...schedule,
           scheduledAt: ScheduleAt.interval(WORLD_TICK_INTERVAL_MICROS),
@@ -934,7 +2048,9 @@ function ensureSchedules(ctx: GameCtx): void {
     });
   } else {
     for (const schedule of pulseSchedules) {
-      if (!scheduleHasInterval(schedule.scheduledAt, WORLD_PULSE_INTERVAL_MICROS)) {
+      if (
+        !scheduleHasInterval(schedule.scheduledAt, WORLD_PULSE_INTERVAL_MICROS)
+      ) {
         ctx.db.worldPulseSchedule.id.update({
           ...schedule,
           scheduledAt: ScheduleAt.interval(WORLD_PULSE_INTERVAL_MICROS),
@@ -950,9 +2066,9 @@ function reconcileBlackoutResponseWindow(
 ): RegionalBlackoutRow {
   const expirySchedules = [
     ...ctx.db.regionalBlackoutExpirySchedule.iter(),
-  ];
+  ].filter((schedule) => schedule.sessionId === blackout.id);
   if (!blackout.active) {
-    clearBlackoutExpirySchedules(ctx);
+    clearBlackoutExpirySchedules(ctx, blackout.id);
     return blackout;
   }
 
@@ -969,8 +2085,8 @@ function reconcileBlackoutResponseWindow(
   }
 
   if (ctx.timestamp.microsSinceUnixEpoch >= expectedExpiryMicros) {
-    restoreRegionalBlackout(ctx, "expired");
-    return ensureRegionalBlackout(ctx);
+    restoreRegionalBlackout(ctx, "expired", undefined, blackout.id);
+    return ensureRegionalBlackout(ctx, blackout.id);
   }
 
   let matchingScheduleFound = false;
@@ -989,30 +2105,43 @@ function reconcileBlackoutResponseWindow(
       id: 0n,
       scheduledAt: ScheduleAt.time(expectedExpiryMicros),
       blackoutSequence: reconciled.sequence,
+      sessionId: blackout.id,
     });
   }
   return reconciled;
 }
 
-function ensureP0State(ctx: GameCtx): RegionalBlackoutRow {
+function ensureP0State(
+  ctx: GameCtx,
+  sessionId = sessionIdForIdentity(ctx),
+): RegionalBlackoutRow {
   for (const currentPlayer of ctx.db.player.iter()) {
     ensurePlayerEconomy(ctx, currentPlayer.identity);
   }
   const blackout = reconcileBlackoutResponseWindow(
     ctx,
-    ensureRegionalBlackout(ctx),
+    ensureRegionalBlackout(ctx, sessionId),
   );
   const scarcityResource = blackout.active
     ? asResource(blackout.resource)
     : undefined;
-  ensureMarketPrices(ctx, scarcityResource);
+  if (sessionId === WORLD_ID) ensureMarketPrices(ctx, scarcityResource);
   ensureSchedules(ctx);
   return blackout;
 }
 
-function setDistrictOnline(ctx: GameCtx, district: string, online: boolean): void {
+function setDistrictOnline(
+  ctx: GameCtx,
+  sessionId: number,
+  district: string,
+  online: boolean,
+): void {
   for (const targetTile of [...ctx.db.tile.iter()]) {
-    if (targetTile.district === district && targetTile.online !== online) {
+    if (
+      sessionIdForTile(targetTile.id) === sessionId &&
+      targetTile.district === district &&
+      targetTile.online !== online
+    ) {
       ctx.db.tile.id.update({ ...targetTile, online });
     }
   }
@@ -1020,12 +2149,13 @@ function setDistrictOnline(ctx: GameCtx, district: string, online: boolean): voi
 
 function startRegionalBlackout(
   ctx: GameCtx,
+  sessionId: number,
   district: string,
   resource: ResourceType,
 ): void {
-  const blackout = ensureRegionalBlackout(ctx);
+  const blackout = ensureRegionalBlackout(ctx, sessionId);
   if (blackout.active) return;
-  const currentWorld = requireWorld(ctx);
+  const currentWorld = requireWorld(ctx, sessionId);
   const nextBlackout = {
     ...blackout,
     sequence: blackout.sequence + 1n,
@@ -1033,7 +2163,10 @@ function startRegionalBlackout(
     district,
     resource,
     startedAt: ctx.timestamp,
-    expiresAt: timestampAfter(ctx.timestamp, GAME_CONFIG.blackout.durationMicros),
+    expiresAt: timestampAfter(
+      ctx.timestamp,
+      GAME_CONFIG.blackout.durationMicros,
+    ),
     energyRequired: GAME_CONFIG.blackout.recoveryEnergy,
     techRequired: GAME_CONFIG.blackout.recoveryTech,
     energyContributed: 0,
@@ -1045,8 +2178,8 @@ function startRegionalBlackout(
   };
   ctx.db.regional_blackout.id.update(nextBlackout);
   reconcileBlackoutResponseWindow(ctx, nextBlackout);
-  setDistrictOnline(ctx, district, false);
-  ensureMarketPrices(ctx, resource);
+  setDistrictOnline(ctx, sessionId, district, false);
+  if (sessionId === WORLD_ID) ensureMarketPrices(ctx, resource);
   ctx.db.world.id.update({
     ...currentWorld,
     power: clamp(currentWorld.power - 15, 0, 1000),
@@ -1060,7 +2193,9 @@ function startRegionalBlackout(
   recordEvent(
     ctx,
     "blackout_started",
-    `${district.toUpperCase()} ${resource.toUpperCase()} blackout: production offline; market buy now ${market ? `$${market.buyPrice} USD` : "scarce"}. Shared response window: ${BLACKOUT_RESPONSE_MINUTES} minutes.`,
+    `${district.toUpperCase()} ${resource.toUpperCase()} blackout: production offline; market buy now ${market ? `${market.buyPrice} City Credits` : "scarce"}. Shared response window: ${BLACKOUT_RESPONSE_MINUTES} minutes.`,
+    undefined,
+    sessionId,
   );
 }
 
@@ -1068,10 +2203,13 @@ function restoreRegionalBlackout(
   ctx: GameCtx,
   resolution: "cooperative" | "expired",
   actorIdentity?: GameCtx["sender"],
+  sessionId = actorIdentity
+    ? sessionIdForIdentity(ctx, actorIdentity)
+    : sessionIdForIdentity(ctx),
 ): void {
-  const blackout = ensureRegionalBlackout(ctx);
+  const blackout = ensureRegionalBlackout(ctx, sessionId);
   if (!blackout.active) return;
-  setDistrictOnline(ctx, blackout.district, true);
+  setDistrictOnline(ctx, sessionId, blackout.district, true);
   ctx.db.regional_blackout.id.update({
     ...blackout,
     active: false,
@@ -1079,9 +2217,9 @@ function restoreRegionalBlackout(
     restoredBy: actorIdentity,
     resolution,
   });
-  clearBlackoutExpirySchedules(ctx);
-  ensureMarketPrices(ctx);
-  const currentWorld = requireWorld(ctx);
+  clearBlackoutExpirySchedules(ctx, sessionId);
+  if (sessionId === WORLD_ID) ensureMarketPrices(ctx);
+  const currentWorld = requireWorld(ctx, sessionId);
   ctx.db.world.id.update({
     ...currentWorld,
     power: clamp(currentWorld.power + 20, 0, 1000),
@@ -1102,12 +2240,17 @@ function restoreRegionalBlackout(
       ? `${blackout.contributorCount} operator${blackout.contributorCount === 1 ? "" : "s"} restored the ${blackout.district} ${blackout.resource} grid early.`
       : `The ${blackout.district} ${blackout.resource} blackout expired; production and market prices normalized.`,
     actorIdentity,
+    sessionId,
   );
 }
 
-function retainedPopulationCapacity(ctx: GameCtx): number {
+function retainedPopulationCapacity(
+  ctx: GameCtx,
+  sessionId = sessionIdForIdentity(ctx),
+): number {
   let capacity = GAME_CONFIG.worldStart.basePopulationCap;
   for (const structure of ctx.db.building.iter()) {
+    if (sessionIdForTile(structure.tileId) !== sessionId) continue;
     if (
       structure.kind !== "shelter" ||
       structure.health === 0 ||
@@ -1126,11 +2269,14 @@ function startNextNightShift(
   nextTick: bigint,
 ): void {
   for (const currentTile of [...ctx.db.tile.iter()]) {
-    if (!currentTile.online) {
+    if (
+      sessionIdForTile(currentTile.id) === collapsedWorld.id &&
+      !currentTile.online
+    ) {
       ctx.db.tile.id.update({ ...currentTile, online: true });
     }
   }
-  const blackout = ensureRegionalBlackout(ctx);
+  const blackout = ensureRegionalBlackout(ctx, collapsedWorld.id);
   if (blackout.active) {
     ctx.db.regional_blackout.id.update({
       ...blackout,
@@ -1140,12 +2286,9 @@ function startNextNightShift(
       resolution: "shift_reset",
     });
   }
-  ensureMarketPrices(ctx);
-  const populationCap = retainedPopulationCapacity(ctx);
-  const population = Math.min(
-    GAME_CONFIG.worldStart.population,
-    populationCap,
-  );
+  if (collapsedWorld.id === WORLD_ID) ensureMarketPrices(ctx);
+  const populationCap = retainedPopulationCapacity(ctx, collapsedWorld.id);
+  const population = Math.min(GAME_CONFIG.worldStart.population, populationCap);
   ctx.db.world.id.update({
     ...collapsedWorld,
     population,
@@ -1163,17 +2306,22 @@ function startNextNightShift(
     ctx,
     "night_shift_reset",
     `The previous Night Shift collapsed after ${collapsedWorld.ageTicks + 1n} ticks. A new shift began at population ${population}/${populationCap}, food ${GAME_CONFIG.worldStart.food}, power ${GAME_CONFIG.worldStart.power}, stability ${GAME_CONFIG.worldStart.stability}.`,
+    undefined,
+    collapsedWorld.id,
   );
 }
 
-function expireRegionalBlackout(ctx: GameCtx): boolean {
-  const blackout = ensureRegionalBlackout(ctx);
+function expireRegionalBlackout(
+  ctx: GameCtx,
+  sessionId = sessionIdForIdentity(ctx),
+): boolean {
+  const blackout = ensureRegionalBlackout(ctx, sessionId);
   if (
     blackout.active &&
     ctx.timestamp.microsSinceUnixEpoch >=
       blackout.expiresAt.microsSinceUnixEpoch
   ) {
-    restoreRegionalBlackout(ctx, "expired");
+    restoreRegionalBlackout(ctx, "expired", undefined, sessionId);
     return true;
   }
   return false;
@@ -1206,6 +2354,7 @@ function recordBlackoutContribution(
     resource,
     amount,
     createdAt: ctx.timestamp,
+    sessionId: sessionIdForIdentity(ctx),
   });
 }
 
@@ -1226,8 +2375,7 @@ function applyBlackoutContribution(
   if (energyAmount < 0 || techAmount < 0 || energyAmount + techAmount < 1) {
     fail("A blackout contribution must include Energy or Tech.");
   }
-  const energyRemaining =
-    blackout.energyRequired - blackout.energyContributed;
+  const energyRemaining = blackout.energyRequired - blackout.energyContributed;
   const techRemaining = blackout.techRequired - blackout.techContributed;
   if (energyAmount > energyRemaining || techAmount > techRemaining) {
     fail("Contribution exceeds the remaining blackout requirement.");
@@ -1237,7 +2385,10 @@ function applyBlackoutContribution(
   for (const contribution of ctx.db.blackout_contribution.playerIdentity.filter(
     ctx.sender,
   )) {
-    if (contribution.blackoutSequence === blackout.sequence) {
+    if (
+      contribution.sessionId === blackout.sessionId &&
+      contribution.blackoutSequence === blackout.sequence
+    ) {
       contributedBefore = true;
       break;
     }
@@ -1292,7 +2443,11 @@ function ensureOperatorState(ctx: GameCtx, homeTileId: number): void {
       inTaxi: false,
       updatedAt: ctx.timestamp,
     });
-  } else if (!ctx.db.tile.id.find(location.tileId) || location.inTaxi) {
+  } else if (
+    !ctx.db.tile.id.find(location.tileId) ||
+    location.inTaxi ||
+    sessionIdForTile(location.tileId) !== sessionIdForTile(homeTileId)
+  ) {
     ctx.db.playerLocation.identity.update({
       ...location,
       tileId: ctx.db.tile.id.find(location.tileId)
@@ -1391,6 +2546,9 @@ function recordEvent(
   kind: string,
   message: string,
   actorIdentity?: GameCtx["sender"],
+  sessionId = actorIdentity
+    ? sessionIdForIdentity(ctx, actorIdentity)
+    : sessionIdForIdentity(ctx),
 ): void {
   const currentEvents = [...ctx.db.worldEvent.iter()];
   const maxRows = Number(MAX_EVENT_ROWS);
@@ -1407,7 +2565,7 @@ function recordEvent(
       ctx.db.worldEvent.id.delete(event.id);
     }
   }
-  const currentWorld = ctx.db.world.id.find(WORLD_ID);
+  const currentWorld = ctx.db.world.id.find(sessionId);
   ctx.db.worldEvent.insert({
     id: 0n,
     kind,
@@ -1416,7 +2574,9 @@ function recordEvent(
     createdAt: ctx.timestamp,
     tick: currentWorld?.tickCount ?? 0n,
     pulse: currentWorld?.pulseCount ?? 0n,
+    sessionId,
   });
+  recordAnalytics(ctx, kind, "game", 1n, sessionId, actorIdentity);
 }
 
 function expireTrades(ctx: GameCtx): void {
@@ -1443,9 +2603,9 @@ function cancelActiveTradesForPlayer(
   ctx: GameCtx,
   identity: GameCtx["sender"],
 ): number {
-  const offers = [
-    ...ctx.db.tradeOffer.creatorIdentity.filter(identity),
-  ].filter((offer) => offer.status === "active");
+  const offers = [...ctx.db.tradeOffer.creatorIdentity.filter(identity)].filter(
+    (offer) => offer.status === "active",
+  );
   for (const offer of offers) {
     ctx.db.tradeOffer.id.update({ ...offer, status: "cancelled" });
     if (ctx.db.inventory.identity.find(identity)) {
@@ -1529,6 +2689,345 @@ function writeCheckpoint(ctx: GameCtx): void {
   writeCheckpointForPlayer(ctx, ctx.sender);
 }
 
+export const mySessionPlayers = spacetimedb.view(
+  { name: "my_session_players", public: true },
+  t.array(player.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    return [...ctx.db.player.iter()].filter(
+      (row) => row.sessionId === actor.sessionId,
+    );
+  },
+);
+
+export const mySessionOperatorProfiles = spacetimedb.view(
+  { name: "my_session_operator_profiles", public: true },
+  t.array(operatorProfile.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    const memberIds = new Set(
+      [...ctx.db.player.iter()]
+        .filter((row) => row.sessionId === actor.sessionId)
+        .map((row) => row.identity.toHexString()),
+    );
+    return [...ctx.db.operatorProfile.iter()].filter((row) =>
+      memberIds.has(row.identity.toHexString()),
+    );
+  },
+);
+
+export const mySessionPlayerLocations = spacetimedb.view(
+  { name: "my_session_player_locations", public: true },
+  t.array(playerLocation.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    const memberIds = new Set(
+      [...ctx.db.player.iter()]
+        .filter((row) => row.sessionId === actor.sessionId)
+        .map((row) => row.identity.toHexString()),
+    );
+    return [...ctx.db.playerLocation.iter()].filter((row) =>
+      memberIds.has(row.identity.toHexString()),
+    );
+  },
+);
+
+export const mySessionWorld = spacetimedb.view(
+  { name: "my_session_world", public: true },
+  t.array(world.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    const row = ctx.db.world.id.find(actor.sessionId);
+    return row ? [row] : [];
+  },
+);
+
+export const mySessionTiles = spacetimedb.view(
+  { name: "my_session_tiles", public: true },
+  t.array(tile.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    return [...ctx.db.tile.iter()].filter(
+      (row) => sessionIdForTile(row.id) === actor.sessionId,
+    );
+  },
+);
+
+export const mySessionBuildings = spacetimedb.view(
+  { name: "my_session_buildings", public: true },
+  t.array(building.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    return [...ctx.db.building.iter()].filter(
+      (row) => sessionIdForTile(row.tileId) === actor.sessionId,
+    );
+  },
+);
+
+export const mySessionTradeOffers = spacetimedb.view(
+  { name: "my_session_trade_offers", public: true },
+  t.array(tradeOffer.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    return [...ctx.db.tradeOffer.iter()].filter(
+      (row) => row.sessionId === actor.sessionId,
+    );
+  },
+);
+
+export const mySessionBlackout = spacetimedb.view(
+  { name: "my_session_blackout", public: true },
+  t.array(regional_blackout.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    const row = ctx.db.regional_blackout.id.find(actor.sessionId);
+    return row ? [row] : [];
+  },
+);
+
+export const mySessionBlackoutContributions = spacetimedb.view(
+  { name: "my_session_blackout_contributions", public: true },
+  t.array(blackout_contribution.rowType),
+  (ctx) => {
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) return [];
+    return [...ctx.db.blackout_contribution.iter()].filter(
+      (row) => row.sessionId === actor.sessionId,
+    );
+  },
+);
+
+export const myInventory = spacetimedb.view(
+  { name: "my_inventory", public: true },
+  t.array(inventory.rowType),
+  (ctx) => {
+    const row = ctx.db.inventory.identity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
+export const myPlayerEconomy = spacetimedb.view(
+  { name: "my_player_economy", public: true },
+  t.array(player_economy.rowType),
+  (ctx) => {
+    const row = ctx.db.player_economy.identity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
+export const myPlayerCheckpoint = spacetimedb.view(
+  { name: "my_player_checkpoint", public: true },
+  t.array(playerCheckpoint.rowType),
+  (ctx) => {
+    const row = ctx.db.playerCheckpoint.playerIdentity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
+export const myReturnSummary = spacetimedb.view(
+  { name: "my_return_summary", public: true },
+  t.array(returnSummary.rowType),
+  (ctx) => {
+    const row = ctx.db.returnSummary.playerIdentity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
+export const publicLeaderboard = spacetimedb.anonymousView(
+  { name: "public_leaderboard", public: true },
+  t.array(PublicLeaderboardRow),
+  (ctx) => {
+    const rows: Array<{
+      slug: string;
+      displayName: string;
+      characterKey: string;
+      legacy: number;
+      reputation: number;
+      sessionId: number;
+    }> = [];
+    for (const profile of ctx.db.public_operator_profile.iter()) {
+      const owner = [...ctx.db.operator_public_profile_owner.iter()].find(
+        (entry) => entry.slug === profile.slug,
+      );
+      if (!owner) continue;
+      const economy = ctx.db.player_economy.identity.find(owner.identity);
+      if (!economy) continue;
+      rows.push({
+        slug: profile.slug,
+        displayName: profile.displayName,
+        characterKey: profile.characterKey,
+        legacy: economy.legacy,
+        reputation: economy.reputation,
+        sessionId: profile.sessionId,
+      });
+    }
+    return rows;
+  },
+);
+
+export const mySessionStatus = spacetimedb.view(
+  { name: "my_session_status", public: true },
+  t.array(SessionStatusRow),
+  (ctx) => {
+    const preference = ctx.db.preferred_session.identity.find(ctx.sender);
+    const counts = new Map<number, Set<string>>();
+    for (const presenceRow of ctx.db.session_presence.iter()) {
+      const members = counts.get(presenceRow.sessionId) ?? new Set<string>();
+      members.add(presenceRow.playerIdentity.toHexString());
+      counts.set(presenceRow.sessionId, members);
+    }
+    return [...ctx.db.game_session.iter()].map((session) => ({
+      id: session.id,
+      label: session.label,
+      capacity: session.capacity,
+      onlineCount: Math.min(255, counts.get(session.id)?.size ?? 0),
+      status: session.status,
+      preferred: preference?.sessionId === session.id,
+      admissionStatus:
+        preference?.sessionId === session.id ? preference.status : "available",
+      admissionUpdatedAt:
+        preference?.sessionId === session.id ? preference.updatedAt : undefined,
+    }));
+  },
+);
+
+export const myCharacters = spacetimedb.view(
+  { name: "my_characters", public: true },
+  t.array(owned_character.rowType),
+  (ctx) => [...ctx.db.owned_character.ownerIdentity.filter(ctx.sender)],
+);
+
+export const myActiveCharacter = spacetimedb.view(
+  { name: "my_active_character", public: true },
+  t.array(active_character.rowType),
+  (ctx) => {
+    const row = ctx.db.active_character.identity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
+export const myHintStatus = spacetimedb.view(
+  { name: "my_hint_status", public: true },
+  t.array(HintStatusRow),
+  (ctx) => {
+    const state = ctx.db.hint_state.identity.find(ctx.sender);
+    const lastUse = [...ctx.db.hint_use.playerIdentity.filter(ctx.sender)].sort(
+      (left, right) =>
+        left.usedAt.microsSinceUnixEpoch > right.usedAt.microsSinceUnixEpoch
+          ? -1
+          : 1,
+    )[0];
+    return [
+      {
+        identity: ctx.sender,
+        charges: state?.charges ?? GAME_CONFIG.hints.maxCharges,
+        nextRefillAt: state?.nextRefillAt,
+        lastHintKey: lastUse?.hintKey ?? "",
+        lastHintContext: lastUse?.context ?? "",
+      },
+    ];
+  },
+);
+
+export const myChatMutes = spacetimedb.view(
+  { name: "my_chat_mutes", public: true },
+  t.array(chat_mute.rowType),
+  (ctx) => [...ctx.db.chat_mute.ownerIdentity.filter(ctx.sender)],
+);
+
+export const myChatFeed = spacetimedb.view(
+  { name: "my_chat_feed", public: true },
+  t.array(chat_message.rowType),
+  (ctx) => {
+    const playerRow = ctx.db.player.identity.find(ctx.sender);
+    const access = ctx.db.player_access_state.identity.find(ctx.sender);
+    const published = ctx.db.operator_public_profile_owner.identity.find(
+      ctx.sender,
+    );
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !playerRow?.online ||
+      !published ||
+      !verified ||
+      (access && access.state !== "active")
+    )
+      return [];
+    const muted = new Set(
+      [...ctx.db.chat_mute.ownerIdentity.filter(ctx.sender)].map(
+        (entry) => entry.mutedSlug,
+      ),
+    );
+    return [...ctx.db.chat_message.iter()].filter(
+      (message) => !muted.has(message.authorSlug),
+    );
+  },
+);
+
+export const myEntitlements = spacetimedb.view(
+  { name: "my_entitlements", public: true },
+  t.array(player_entitlement.rowType),
+  (ctx) => [...ctx.db.player_entitlement.ownerIdentity.filter(ctx.sender)],
+);
+
+export const myPaymentAttempts = spacetimedb.view(
+  { name: "my_payment_attempts", public: true },
+  t.array(payment_attempt.rowType),
+  (ctx) => [...ctx.db.payment_attempt.ownerIdentity.filter(ctx.sender)],
+);
+
+export const mySessionInvites = spacetimedb.view(
+  { name: "my_session_invites", public: true },
+  t.array(session_invite.rowType),
+  (ctx) => [...ctx.db.session_invite.createdBy.filter(ctx.sender)],
+);
+
+export const myAccountLinks = spacetimedb.view(
+  { name: "my_account_links", public: true },
+  t.array(account_link.rowType),
+  (ctx) =>
+    [...ctx.db.account_link.iter()].filter(
+      (row) =>
+        row.legacyIdentity.isEqual(ctx.sender) ||
+        (row.claimedBy?.isEqual(ctx.sender) ?? false),
+    ),
+);
+
+export const myQrClaims = spacetimedb.view(
+  { name: "my_qr_claims", public: true },
+  t.array(qr_claim.rowType),
+  (ctx) => [...ctx.db.qr_claim.issuedBy.filter(ctx.sender)],
+);
+
+export const myPublicOperatorProfile = spacetimedb.view(
+  { name: "my_public_operator_profile", public: true },
+  t.array(public_operator_profile.rowType),
+  (ctx) => {
+    const owner = ctx.db.operator_public_profile_owner.identity.find(
+      ctx.sender,
+    );
+    if (!owner) return [];
+    const profile = ctx.db.public_operator_profile.slug.find(owner.slug);
+    return profile ? [profile] : [];
+  },
+);
+
+export const myAccountPreferences = spacetimedb.view(
+  { name: "my_account_preferences", public: true },
+  t.array(account_preferences.rowType),
+  (ctx) => {
+    const row = ctx.db.account_preferences.identity.find(ctx.sender);
+    return row ? [row] : [];
+  },
+);
+
 export const myAdminAccess = spacetimedb.view(
   { name: "my_admin_access", public: true },
   t.array(AdminAccessStatusRow),
@@ -1553,8 +3052,49 @@ export const adminEventLog = spacetimedb.view(
   t.array(worldEvent.rowType),
   (ctx) => {
     const access = ctx.db.admin_access.identity.find(ctx.sender);
-    if (!access?.authorized) return [];
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !verified ||
+      !access?.authorized ||
+      !access.expiresAt ||
+      access.lastResult !== "granted"
+    )
+      return [];
     return [...ctx.db.worldEvent.iter()];
+  },
+);
+
+export const adminAnalytics = spacetimedb.view(
+  { name: "admin_analytics", public: true },
+  t.array(daily_metric.rowType),
+  (ctx) => {
+    const access = ctx.db.admin_access.identity.find(ctx.sender);
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !verified ||
+      !access?.authorized ||
+      !access.expiresAt ||
+      access.lastResult !== "granted"
+    )
+      return [];
+    return [...ctx.db.daily_metric.iter()];
+  },
+);
+
+export const adminChatModerationQueue = spacetimedb.view(
+  { name: "admin_chat_moderation_queue", public: true },
+  t.array(chat_moderation_queue.rowType),
+  (ctx) => {
+    const access = ctx.db.admin_access.identity.find(ctx.sender);
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !verified ||
+      !access?.authorized ||
+      !access.expiresAt ||
+      access.lastResult !== "granted"
+    )
+      return [];
+    return [...ctx.db.chat_moderation_queue.iter()];
   },
 );
 
@@ -1582,7 +3122,14 @@ export const adminPlayerAccess = spacetimedb.view(
   t.array(AdminPlayerAccessRow),
   (ctx) => {
     const adminAccess = ctx.db.admin_access.identity.find(ctx.sender);
-    if (!adminAccess?.authorized) return [];
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !verified ||
+      !adminAccess?.authorized ||
+      !adminAccess.expiresAt ||
+      adminAccess.lastResult !== "granted"
+    )
+      return [];
     return [...ctx.db.player.iter()].map((playerRow) => {
       const access = ctx.db.player_access_state.identity.find(
         playerRow.identity,
@@ -1597,6 +3144,199 @@ export const adminPlayerAccess = spacetimedb.view(
         updatedAt: access?.updatedAt ?? playerRow.lastSeenAt,
       };
     });
+  },
+);
+
+export const adminOperatorRoster = spacetimedb.view(
+  { name: "admin_operator_roster", public: true },
+  t.array(AdminOperatorRosterRow),
+  (ctx) => {
+    const grant = ctx.db.admin_access.identity.find(ctx.sender);
+    const verified = ctx.db.verified_account.identity.find(ctx.sender);
+    if (
+      !verified ||
+      !grant?.authorized ||
+      !grant.expiresAt ||
+      grant.lastResult !== "granted"
+    )
+      return [];
+    return [...ctx.db.player.iter()].map((playerRow) => {
+      const profile = ctx.db.operatorProfile.identity.find(playerRow.identity);
+      const economy = ctx.db.player_economy.identity.find(playerRow.identity);
+      const access = ctx.db.player_access_state.identity.find(
+        playerRow.identity,
+      );
+      return {
+        identity: playerRow.identity,
+        displayName: playerRow.displayName,
+        role: profile?.role ?? "gridkeeper",
+        online: playerRow.online,
+        lastSeenAt: playerRow.lastSeenAt,
+        credits: economy?.credits ?? 0,
+        legacy: economy?.legacy ?? 0,
+        reputation: economy?.reputation ?? 0,
+        heat: economy?.heat ?? 0,
+        protectionUntil: economy?.newPlayerProtectionUntil ?? new Timestamp(0n),
+        accessState: storedPlayerAccessState(access),
+        kickedUntil:
+          access?.state === "kicked" ? access.kickedUntil : undefined,
+      };
+    });
+  },
+);
+
+export const getAdminEventLog = spacetimedb.procedure(
+  {},
+  t.array(worldEvent.rowType),
+  (ctx) =>
+    ctx.withTx((tx) => {
+      requireAuthorizedAdmin(tx);
+      return [...tx.db.worldEvent.iter()];
+    }),
+);
+
+export const getAdminAnalytics = spacetimedb.procedure(
+  {},
+  t.array(daily_metric.rowType),
+  (ctx) =>
+    ctx.withTx((tx) => {
+      requireAuthorizedAdmin(tx);
+      return [...tx.db.daily_metric.iter()];
+    }),
+);
+
+export const getAdminChatModerationQueue = spacetimedb.procedure(
+  {},
+  t.array(chat_moderation_queue.rowType),
+  (ctx) =>
+    ctx.withTx((tx) => {
+      requireAuthorizedAdmin(tx);
+      return [...tx.db.chat_moderation_queue.iter()];
+    }),
+);
+
+export const getAdminOperatorRoster = spacetimedb.procedure(
+  {},
+  t.array(AdminOperatorRosterRow),
+  (ctx) =>
+    ctx.withTx((tx) => {
+      requireAuthorizedAdmin(tx);
+      return [...tx.db.player.iter()].map((playerRow) => {
+        const profile = tx.db.operatorProfile.identity.find(playerRow.identity);
+        const economy = tx.db.player_economy.identity.find(playerRow.identity);
+        const access = tx.db.player_access_state.identity.find(
+          playerRow.identity,
+        );
+        return {
+          identity: playerRow.identity,
+          displayName: playerRow.displayName,
+          role: profile?.role ?? "gridkeeper",
+          online: playerRow.online,
+          lastSeenAt: playerRow.lastSeenAt,
+          credits: economy?.credits ?? 0,
+          legacy: economy?.legacy ?? 0,
+          reputation: economy?.reputation ?? 0,
+          heat: economy?.heat ?? 0,
+          protectionUntil:
+            economy?.newPlayerProtectionUntil ?? new Timestamp(0n),
+          accessState: storedPlayerAccessState(access),
+          kickedUntil:
+            access?.state === "kicked" ? access.kickedUntil : undefined,
+        };
+      });
+    }),
+);
+
+export const configureAuthPolicy = spacetimedb.reducer(
+  { issuer: t.string(), audience: t.string() },
+  (ctx, { issuer, audience }) => {
+    requireDatabaseOwner(ctx);
+    const cleanIssuer = issuer.trim().replace(/\/$/, "");
+    const cleanAudience = audience.trim();
+    if (!cleanIssuer.startsWith("https://") || cleanIssuer.length > 240) {
+      fail("OIDC issuer must be a valid HTTPS issuer URL.");
+    }
+    if (cleanAudience.length < 2 || cleanAudience.length > 160) {
+      fail("OIDC audience is invalid.");
+    }
+    const existing = ctx.db.auth_policy.id.find(1);
+    const next = {
+      id: 1,
+      issuer: cleanIssuer,
+      audience: cleanAudience,
+      configuredAt: ctx.timestamp,
+      configuredBy: ctx.sender,
+    };
+    if (existing) ctx.db.auth_policy.id.update(next);
+    else ctx.db.auth_policy.insert(next);
+    for (const verified of [...ctx.db.verified_account.iter()]) {
+      ctx.db.verified_account.identity.delete(verified.identity);
+    }
+    for (const access of [...ctx.db.admin_access.iter()]) {
+      clearAdminAccessExpirySchedules(ctx, access.identity);
+      ctx.db.admin_access.identity.update({
+        ...access,
+        authorized: false,
+        expiresAt: ctx.timestamp,
+        lastResult: "auth_policy_rotated",
+        updatedAt: ctx.timestamp,
+      });
+    }
+  },
+);
+
+export const configureAdminPolicy = spacetimedb.reducer(
+  {
+    primaryEmailHash: t.string(),
+    secondaryEmailHash: t.string(),
+    passwordSalt: t.string(),
+    passwordVerifier: t.string(),
+  },
+  (
+    ctx,
+    { primaryEmailHash, secondaryEmailHash, passwordSalt, passwordVerifier },
+  ) => {
+    requireDatabaseOwner(ctx);
+    const primary = validateSha256(
+      primaryEmailHash,
+      "Primary admin email hash",
+    );
+    const secondary = validateSha256(
+      secondaryEmailHash,
+      "Secondary admin email hash",
+    );
+    const verifier = validateSha256(
+      passwordVerifier,
+      "Admin password verifier",
+    );
+    const salt = passwordSalt.trim();
+    if (primary === secondary)
+      fail("Configure two distinct administrator emails.");
+    if (salt.length < 16 || salt.length > 128) {
+      fail("Admin password salt must contain between 16 and 128 characters.");
+    }
+    const existing = ctx.db.admin_policy.id.find(1);
+    const next = {
+      id: 1,
+      primaryEmailHash: primary,
+      secondaryEmailHash: secondary,
+      passwordSalt: salt,
+      passwordVerifier: verifier,
+      configuredAt: ctx.timestamp,
+      configuredBy: ctx.sender,
+    };
+    if (existing) ctx.db.admin_policy.id.update(next);
+    else ctx.db.admin_policy.insert(next);
+    for (const access of [...ctx.db.admin_access.iter()]) {
+      clearAdminAccessExpirySchedules(ctx, access.identity);
+      ctx.db.admin_access.identity.update({
+        ...access,
+        authorized: false,
+        expiresAt: ctx.timestamp,
+        lastResult: "policy_rotated",
+        updatedAt: ctx.timestamp,
+      });
+    }
   },
 );
 
@@ -1619,7 +3359,22 @@ export const unlockAdmin = spacetimedb.reducer(
       return;
     }
 
-    if (password !== ADMIN_PASSWORD) {
+    const policy = ctx.db.admin_policy.id.find(1);
+    const email = jwtEmail(ctx);
+    const emailHash = email ? hashValue(email) : "";
+    const configuredEmail =
+      policy !== null &&
+      hasVerifiedJwt(ctx) &&
+      (emailHash === policy.primaryEmailHash ||
+        emailHash === policy.secondaryEmailHash);
+    const suppliedVerifier = policy
+      ? hashValue(`${policy.passwordSalt}|${password}`)
+      : "";
+    if (
+      !policy ||
+      !configuredEmail ||
+      suppliedVerifier !== policy.passwordVerifier
+    ) {
       const windowStartedAt = existing?.failureWindowStartedAt;
       const insideFailureWindow =
         windowStartedAt !== undefined &&
@@ -1648,6 +3403,7 @@ export const unlockAdmin = spacetimedb.reducer(
       return;
     }
 
+    requireVerifiedAccount(ctx);
     const expiresAt = timestampAfter(ctx.timestamp, ADMIN_SESSION_MICROS);
     clearAdminAccessExpirySchedules(ctx, ctx.sender);
     writeAdminAccess(ctx, {
@@ -1718,12 +3474,18 @@ function activateExistingPlayer(
 ): void {
   const access = ctx.db.player_access_state.identity.find(ctx.sender);
   assertPlayerMayEnter(ctx, access, explicitReentry);
+  const assignedSession = ensureSessionAssignment(ctx);
+  if (assignedSession === 0) {
+    fail(
+      "All five Night Shift sessions are full; this operator remains queued.",
+    );
+  }
   if (
     !existing.online &&
-    connectedPlayerCount(ctx) >= GAME_CONFIG.maxPlayers
+    connectedSessionPlayerCount(ctx, assignedSession) >= SESSION_CAPACITY
   ) {
     fail(
-      `City capacity reached: at most ${GAME_CONFIG.maxPlayers} connected operators may join.`,
+      `Night Shift ${assignedSession} capacity reached: at most ${SESSION_CAPACITY} connected operators may join.`,
     );
   }
   ensureP0State(ctx);
@@ -1735,9 +3497,21 @@ function activateExistingPlayer(
     writeReturnSummary(ctx, existing.lastSeenAt);
   }
   ensureCurrentPresence(ctx);
+  const oldBaseTileId =
+    existing.sessionId === 1
+      ? existing.homeTileId
+      : existing.homeTileId - (existing.sessionId - 1) * 100;
+  const homeTileId = tileIdForSession(
+    resourceTileIds.includes(oldBaseTileId)
+      ? oldBaseTileId
+      : resourceTileIds[0],
+    assignedSession,
+  );
   ctx.db.player.identity.update({
     ...existing,
     displayName,
+    sessionId: assignedSession,
+    homeTileId,
     lastSeenAt: ctx.timestamp,
     online: true,
   });
@@ -1750,43 +3524,28 @@ function activateExistingPlayer(
     kickedBy: undefined,
     updatedAt: ctx.timestamp,
   });
-  ensureOperatorState(ctx, existing.homeTileId);
+  ensureOperatorState(ctx, homeTileId);
+  ensureCharacterState(ctx);
+  syncPublicProfile(ctx);
 }
 
 export const init = spacetimedb.init((ctx) => {
-  if (!ctx.db.world.id.find(WORLD_ID)) {
-    ctx.db.world.insert({
-      id: WORLD_ID,
-      population: GAME_CONFIG.worldStart.population,
-      populationCap: GAME_CONFIG.worldStart.basePopulationCap,
-      food: GAME_CONFIG.worldStart.food,
-      power: GAME_CONFIG.worldStart.power,
-      stability: GAME_CONFIG.worldStart.stability,
-      activeBuildings: 0,
-      ageTicks: 0n,
-      tickCount: 0n,
-      pulseCount: 0n,
-      tradeCount: 0n,
-      blackoutCount: 0n,
-      structuresBuilt: 0n,
-      lastPulseDieOne: 0,
-      lastPulseDieTwo: 0,
-      lastPulseTotal: 0,
-      lastTickAt: ctx.timestamp,
-      lastPulseAt: ctx.timestamp,
-      blackoutActive: false,
-      blackoutDistrict: "",
-      blackoutStartedAt: ctx.timestamp,
+  if (!ctx.db.module_config.id.find(1)) {
+    ctx.db.module_config.insert({
+      id: 1,
+      ownerIdentity: ctx.sender,
+      initializedAt: ctx.timestamp,
     });
   }
-  const validTileIds = new Set(tileSeeds.map((seed) => seed.id));
+  ensureV2State(ctx);
+  const validTileIds = new Set(
+    Array.from({ length: SESSION_COUNT }, (_, index) => index + 1).flatMap(
+      (sessionId) =>
+        tileSeeds.map((seed) => tileIdForSession(seed.id, sessionId)),
+    ),
+  );
   for (const existing of [...ctx.db.tile.iter()]) {
     if (!validTileIds.has(existing.id)) ctx.db.tile.id.delete(existing.id);
-  }
-  for (const seed of tileSeeds) {
-    if (!ctx.db.tile.id.find(seed.id)) {
-      ctx.db.tile.insert({ ...seed, online: true, structureCount: 0 });
-    }
   }
   ensureP0State(ctx);
   recordEvent(ctx, "world_initialized", "AFTERHOURS is alive.");
@@ -1795,6 +3554,8 @@ export const init = spacetimedb.init((ctx) => {
 export const onConnect = spacetimedb.clientConnected((ctx) => {
   const access = ctx.db.player_access_state.identity.find(ctx.sender);
   if (effectivePlayerAccessState(ctx, access) !== "active") return;
+  const joinedPlayer = ctx.db.player.identity.find(ctx.sender);
+  if (!joinedPlayer?.online) return;
   if (
     ctx.connectionId &&
     !ctx.db.presence.connectionId.find(ctx.connectionId)
@@ -1803,12 +3564,20 @@ export const onConnect = spacetimedb.clientConnected((ctx) => {
       connectionId: ctx.connectionId,
       playerIdentity: ctx.sender,
       connectedAt: ctx.timestamp,
+      sessionId: joinedPlayer.sessionId,
     });
   }
+  ensureSessionPresence(ctx, joinedPlayer.sessionId);
 });
 
 export const onDisconnect = spacetimedb.clientDisconnected((ctx) => {
+  const disconnectedSession = ctx.connectionId
+    ? ctx.db.session_presence.connectionId.find(ctx.connectionId)
+    : null;
   if (ctx.connectionId) ctx.db.presence.connectionId.delete(ctx.connectionId);
+  if (ctx.connectionId) {
+    ctx.db.session_presence.connectionId.delete(ctx.connectionId);
+  }
   const existing = ctx.db.player.identity.find(ctx.sender);
   if (!existing) return;
   let stillConnected = false;
@@ -1825,6 +3594,9 @@ export const onDisconnect = spacetimedb.clientDisconnected((ctx) => {
     online: stillOnline,
     lastSeenAt: stillOnline ? existing.lastSeenAt : ctx.timestamp,
   });
+  if (!stillOnline && disconnectedSession) {
+    promoteSessionQueue(ctx, disconnectedSession.sessionId);
+  }
 });
 
 export const joinWorld = spacetimedb.reducer(
@@ -1839,13 +3611,18 @@ export const joinWorld = spacetimedb.reducer(
       activateExistingPlayer(ctx, existing, cleanName, false);
       return;
     }
-    if (connectedPlayerCount(ctx) >= GAME_CONFIG.maxPlayers) {
+    const sessionId = ensureSessionAssignment(ctx);
+    if (sessionId === 0) {
       fail(
-        `City capacity reached: at most ${GAME_CONFIG.maxPlayers} connected operators may join.`,
+        "All five Night Shift sessions are full; request admission again when a slot opens.",
       );
     }
-    const playerNumber = Number(ctx.db.player.count());
-    const homeTileId = resourceTileIds[playerNumber % resourceTileIds.length];
+    const playerNumber = [...ctx.db.player.iter()].filter(
+      (row) => row.sessionId === sessionId,
+    ).length;
+    const baseHomeTileId =
+      resourceTileIds[playerNumber % resourceTileIds.length];
+    const homeTileId = tileIdForSession(baseHomeTileId, sessionId);
     ctx.db.player.insert({
       identity: ctx.sender,
       displayName: cleanName,
@@ -1857,6 +3634,7 @@ export const joinWorld = spacetimedb.reducer(
       canAct: true,
       online: true,
       actionsTaken: 0n,
+      sessionId,
     });
     ensureCurrentPresence(ctx);
     writePlayerAccessState(ctx, {
@@ -1868,6 +3646,7 @@ export const joinWorld = spacetimedb.reducer(
       updatedAt: ctx.timestamp,
     });
     ensureOperatorState(ctx, homeTileId);
+    ensureCharacterState(ctx);
     ctx.db.inventory.insert({ identity: ctx.sender, ...starterInventory(ctx) });
     ensurePlayerEconomy(ctx);
     ensureP0State(ctx);
@@ -1896,15 +3675,72 @@ export const joinWorld = spacetimedb.reducer(
   },
 );
 
+export const requestSessionAdmission = spacetimedb.reducer(
+  { inviteToken: t.string() },
+  (ctx, { inviteToken }) => {
+    const playerRow = ctx.db.player.identity.find(ctx.sender);
+    if (playerRow?.online && inviteToken.trim().length > 0) {
+      fail("Leave the current Night Shift before joining another by invite.");
+    }
+    const sessionId = ensureSessionAssignment(ctx, inviteToken);
+    recordAnalytics(
+      ctx,
+      sessionId === 0 ? "session_queued" : "session_assigned",
+      "lobby",
+      1n,
+      sessionId,
+    );
+  },
+);
+
+export const createSessionInvite = spacetimedb.reducer(
+  { token: t.string(), lifetimeMinutes: t.u16(), maxUses: t.u8() },
+  (ctx, { token, lifetimeMinutes, maxUses }) => {
+    const actor = requirePlayer(ctx);
+    const cleanToken = cleanOpaqueToken(token, "Invite token");
+    if (lifetimeMinutes < 5 || lifetimeMinutes > 10_080) {
+      fail("Invite lifetime must be between 5 minutes and 7 days.");
+    }
+    if (maxUses < 1 || maxUses > SESSION_CAPACITY) {
+      fail(`Invite uses must be between 1 and ${SESSION_CAPACITY}.`);
+    }
+    const codeHash = hashValue(cleanToken);
+    if (ctx.db.session_invite.codeHash.find(codeHash)) {
+      fail("Invite token already exists.");
+    }
+    ctx.db.session_invite.insert({
+      codeHash,
+      sessionId: actor.sessionId,
+      createdBy: ctx.sender,
+      createdAt: ctx.timestamp,
+      expiresAt: timestampAfter(
+        ctx.timestamp,
+        BigInt(lifetimeMinutes) * 60_000_000n,
+      ),
+      maxUses,
+      useCount: 0,
+      revoked: false,
+    });
+  },
+);
+
+export const revokeSessionInvite = spacetimedb.reducer(
+  { token: t.string() },
+  (ctx, { token }) => {
+    const invite = ctx.db.session_invite.codeHash.find(
+      hashValue(cleanOpaqueToken(token, "Invite token")),
+    );
+    if (!invite || !invite.createdBy.isEqual(ctx.sender)) {
+      fail("Invite was not found or does not belong to this operator.");
+    }
+    ctx.db.session_invite.codeHash.update({ ...invite, revoked: true });
+  },
+);
+
 export const reenterWorld = spacetimedb.reducer((ctx) => {
   const existing = ctx.db.player.identity.find(ctx.sender);
   if (!existing) fail("Join the city before attempting to re-enter it.");
-  activateExistingPlayer(
-    ctx,
-    existing,
-    existing.displayName,
-    true,
-  );
+  activateExistingPlayer(ctx, existing, existing.displayName, true);
   recordEvent(
     ctx,
     "player_reentered",
@@ -2012,11 +3848,19 @@ export const updateOperatorProfile = spacetimedb.reducer(
   },
   (ctx, { displayName, role, suitColor, crest }) => {
     const actor = requirePlayer(ctx);
+    ensureCharacterState(ctx);
     const cleanName = displayName.trim().replace(/\s+/g, " ");
     if (cleanName.length < 2 || cleanName.length > 20) {
       fail("Callsign must be between 2 and 20 characters.");
     }
-    const cleanRole = asOperatorRole(role);
+    const requestedRole = asOperatorRole(role);
+    const active = ctx.db.active_character.identity.find(ctx.sender);
+    const selectedCharacter = active
+      ? ctx.db.character_definition.key.find(active.characterKey)
+      : undefined;
+    const cleanRole = selectedCharacter
+      ? asOperatorRole(selectedCharacter.role)
+      : requestedRole;
     const cleanColor = asSuitColor(suitColor);
     const cleanCrest = asOperatorCrest(crest);
     const nextProfile = {
@@ -2033,6 +3877,1318 @@ export const updateOperatorProfile = spacetimedb.reducer(
       ctx.db.operatorProfile.insert(nextProfile);
     }
     ctx.db.player.identity.update({ ...actor, displayName: cleanName });
+    syncPublicProfile(ctx);
+  },
+);
+
+export const selectCharacter = spacetimedb.reducer(
+  { characterKey: t.string() },
+  (ctx, { characterKey }) => {
+    requirePlayer(ctx);
+    ensureCharacterState(ctx);
+    const key = characterKey.trim().toLowerCase();
+    const definition = ctx.db.character_definition.key.find(key);
+    if (!definition?.enabled) fail("Character is unavailable.");
+    const owned = ctx.db.owned_character.ownershipKey.find(
+      ownedCharacterKey(ctx.sender, key),
+    );
+    if (!owned || owned.revokedAt) fail("This character is not owned.");
+    const current = ctx.db.active_character.identity.find(ctx.sender);
+    const next = {
+      identity: ctx.sender,
+      characterKey: key,
+      updatedAt: ctx.timestamp,
+    };
+    if (current) ctx.db.active_character.identity.update(next);
+    else ctx.db.active_character.insert(next);
+    const profile = ctx.db.operatorProfile.identity.find(ctx.sender);
+    if (profile) {
+      ctx.db.operatorProfile.identity.update({
+        ...profile,
+        role: definition.role,
+        updatedAt: ctx.timestamp,
+      });
+    }
+    syncPublicProfile(ctx);
+    recordAnalytics(ctx, "character_selected", "profile");
+  },
+);
+
+export const publishOperatorProfile = spacetimedb.reducer(
+  { slug: t.string() },
+  (ctx, { slug }) => {
+    requireVerifiedAccount(ctx);
+    requirePlayer(ctx);
+    ensureCharacterState(ctx);
+    const clean = cleanSlug(slug);
+    const slugOwner = ctx.db.operator_public_profile_owner.slug.find(clean);
+    if (slugOwner && !slugOwner.identity.isEqual(ctx.sender)) {
+      fail("That public profile slug is already taken.");
+    }
+    const existing = ctx.db.operator_public_profile_owner.identity.find(
+      ctx.sender,
+    );
+    if (existing && existing.slug !== clean) {
+      ctx.db.public_operator_profile.slug.delete(existing.slug);
+    }
+    const next = { identity: ctx.sender, slug: clean };
+    if (existing) ctx.db.operator_public_profile_owner.identity.update(next);
+    else ctx.db.operator_public_profile_owner.insert(next);
+    syncPublicProfile(ctx);
+  },
+);
+
+export const unpublishOperatorProfile = spacetimedb.reducer((ctx) => {
+  const owner = ctx.db.operator_public_profile_owner.identity.find(ctx.sender);
+  if (!owner) return;
+  ctx.db.public_operator_profile.slug.delete(owner.slug);
+  ctx.db.operator_public_profile_owner.identity.delete(ctx.sender);
+});
+
+export const issueQrClaim = spacetimedb.reducer(
+  { token: t.string(), characterKey: t.string() },
+  (ctx, { token, characterKey }) => {
+    ensureV2State(ctx);
+    const rate = ctx.db.qr_issue_rate.identity.find(ctx.sender);
+    const insideWindow =
+      rate &&
+      ctx.timestamp.microsSinceUnixEpoch -
+        rate.windowStartedAt.microsSinceUnixEpoch <
+        3_600_000_000n;
+    if (insideWindow && rate.issueCount >= 10) {
+      fail(
+        "QR claim issuance limit reached. Try again after the hourly window.",
+      );
+    }
+    const cleanToken = cleanOpaqueToken(token, "QR claim token");
+    const key = characterKey.trim().toLowerCase();
+    const definition = ctx.db.character_definition.key.find(key);
+    if (!definition?.enabled || definition.premium) {
+      fail("QR claims may issue only enabled free characters.");
+    }
+    const tokenHash = hashValue(cleanToken);
+    if (ctx.db.qr_claim.tokenHash.find(tokenHash)) {
+      fail("QR claim token already exists.");
+    }
+    ctx.db.qr_claim.insert({
+      tokenHash,
+      issuedBy: ctx.sender,
+      characterKey: key,
+      createdAt: ctx.timestamp,
+      expiresAt: timestampAfter(ctx.timestamp, QR_CLAIM_LIFETIME_MICROS),
+      claimedBy: undefined,
+      claimedAt: undefined,
+      revoked: false,
+    });
+    const nextRate = {
+      identity: ctx.sender,
+      windowStartedAt: insideWindow ? rate.windowStartedAt : ctx.timestamp,
+      issueCount: insideWindow ? rate.issueCount + 1 : 1,
+    };
+    if (rate) ctx.db.qr_issue_rate.identity.update(nextRate);
+    else ctx.db.qr_issue_rate.insert(nextRate);
+  },
+);
+
+export const redeemQrClaim = spacetimedb.reducer(
+  { token: t.string() },
+  (ctx, { token }) => {
+    requireVerifiedAccount(ctx);
+    ensureCharacterState(ctx);
+    const claim = ctx.db.qr_claim.tokenHash.find(
+      hashValue(cleanOpaqueToken(token, "QR claim token")),
+    );
+    if (
+      !claim ||
+      claim.revoked ||
+      claim.claimedAt ||
+      ctx.timestamp.microsSinceUnixEpoch >= claim.expiresAt.microsSinceUnixEpoch
+    ) {
+      fail("QR claim is invalid, expired, or already redeemed.");
+    }
+    grantCharacter(ctx, ctx.sender, claim.characterKey, "qr_claim");
+    ctx.db.active_character.identity.update({
+      identity: ctx.sender,
+      characterKey: claim.characterKey,
+      updatedAt: ctx.timestamp,
+    });
+    const definition = ctx.db.character_definition.key.find(claim.characterKey);
+    const profile = ctx.db.operatorProfile.identity.find(ctx.sender);
+    if (definition && profile) {
+      ctx.db.operatorProfile.identity.update({
+        ...profile,
+        role: definition.role,
+        updatedAt: ctx.timestamp,
+      });
+    }
+    ctx.db.qr_claim.tokenHash.update({
+      ...claim,
+      claimedBy: ctx.sender,
+      claimedAt: ctx.timestamp,
+    });
+    syncPublicProfile(ctx);
+    recordAnalytics(ctx, "qr_claimed", "claim");
+  },
+);
+
+export const revokeQrClaim = spacetimedb.reducer(
+  { token: t.string() },
+  (ctx, { token }) => {
+    const claim = ctx.db.qr_claim.tokenHash.find(
+      hashValue(cleanOpaqueToken(token, "QR claim token")),
+    );
+    if (!claim || !claim.issuedBy.isEqual(ctx.sender) || claim.claimedAt) {
+      fail("Unclaimed QR claim was not found for this issuer.");
+    }
+    ctx.db.qr_claim.tokenHash.update({ ...claim, revoked: true });
+  },
+);
+
+export const useHint = spacetimedb.reducer(
+  { context: t.string() },
+  (ctx, { context }) => {
+    requirePlayer(ctx);
+    ensureCharacterState(ctx);
+    const cleanContext = context.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,48}$/.test(cleanContext)) {
+      fail("Hint context must be a short action identifier.");
+    }
+    const state = ctx.db.hint_state.identity.find(ctx.sender);
+    if (!state || state.charges < 1) fail("All hint charges are recharging.");
+    const hintOptions = [
+      `${cleanContext}:objective`,
+      `${cleanContext}:resource`,
+      `${cleanContext}:cooperate`,
+    ];
+    const hintKey =
+      hintOptions[ctx.random.integerInRange(0, hintOptions.length - 1)];
+    const inserted = ctx.db.hint_use.insert({
+      id: 0n,
+      playerIdentity: ctx.sender,
+      context: cleanContext,
+      hintKey,
+      usedAt: ctx.timestamp,
+      refilledAt: undefined,
+    });
+    const refillAt = timestampAfter(
+      ctx.timestamp,
+      GAME_CONFIG.hints.refillMicros,
+    );
+    ctx.db.hintRefillSchedule.insert({
+      id: 0n,
+      scheduledAt: ScheduleAt.time(refillAt.microsSinceUnixEpoch),
+      hintUseId: inserted.id,
+      playerIdentity: ctx.sender,
+    });
+    writeHintState(ctx, {
+      ...state,
+      charges: state.charges - 1,
+      nextRefillAt: state.nextRefillAt ?? refillAt,
+      updatedAt: ctx.timestamp,
+    });
+    recordAnalytics(ctx, "hint_used", "game");
+  },
+);
+
+export const refillHintOnSchedule = spacetimedb.reducer(
+  { onSchedule: hintRefillSchedule },
+  { scheduledRefill: hintRefillSchedule.rowType },
+  (ctx, { scheduledRefill }) => {
+    const use = ctx.db.hint_use.id.find(scheduledRefill.hintUseId);
+    if (!use || use.refilledAt) return;
+    ctx.db.hint_use.id.update({ ...use, refilledAt: ctx.timestamp });
+    const state = ctx.db.hint_state.identity.find(
+      scheduledRefill.playerIdentity,
+    );
+    if (!state) return;
+    const pending = [
+      ...ctx.db.hintRefillSchedule.playerIdentity.filter(
+        scheduledRefill.playerIdentity,
+      ),
+    ]
+      .filter((row) => row.id !== scheduledRefill.id)
+      .map((row) =>
+        row.scheduledAt.tag === "Time" ? row.scheduledAt.value : undefined,
+      )
+      .filter((value): value is Timestamp => value !== undefined)
+      .sort((left, right) =>
+        left.microsSinceUnixEpoch < right.microsSinceUnixEpoch ? -1 : 1,
+      );
+    writeHintState(ctx, {
+      ...state,
+      charges: Math.min(GAME_CONFIG.hints.maxCharges, state.charges + 1),
+      nextRefillAt: pending[0],
+      updatedAt: ctx.timestamp,
+    });
+  },
+);
+
+function chatScreenReason(content: string): string | undefined {
+  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io)\b/i.test(content)) {
+    return "links_not_allowed";
+  }
+  const lowered = content.toLowerCase();
+  const blockedTerms = ["kill yourself", "doxx", "credit card", "password"];
+  if (blockedTerms.some((term) => lowered.includes(term))) {
+    return "safety_review";
+  }
+  if (/(.)\1{9,}/.test(content)) return "spam_pattern";
+  return undefined;
+}
+
+function consumeChatRateLimit(ctx: GameCtx): void {
+  const current = ctx.db.chat_rate_state.identity.find(ctx.sender);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const insideWindow =
+    current &&
+    now - current.windowStartedAt.microsSinceUnixEpoch <
+      GAME_CONFIG.chat.rateWindowMicros;
+  if (
+    insideWindow &&
+    current.messageCount >= GAME_CONFIG.chat.maxMessagesPerWindow
+  ) {
+    fail("Global chat rate limit reached. Wait before sending again.");
+  }
+  const next = {
+    identity: ctx.sender,
+    windowStartedAt: insideWindow ? current.windowStartedAt : ctx.timestamp,
+    messageCount: insideWindow ? current.messageCount + 1 : 1,
+  };
+  if (current) ctx.db.chat_rate_state.identity.update(next);
+  else ctx.db.chat_rate_state.insert(next);
+}
+
+export const sendChatMessage = spacetimedb.reducer(
+  { content: t.string() },
+  (ctx, { content }) => {
+    requireVerifiedAccount(ctx);
+    const actor = requirePlayer(ctx);
+    const owner = ctx.db.operator_public_profile_owner.identity.find(
+      ctx.sender,
+    );
+    if (!owner) fail("Publish a completed operator profile before using chat.");
+    const clean = content.trim().replace(/\s+/g, " ");
+    if (clean.length < 1 || clean.length > GAME_CONFIG.chat.maxLength) {
+      fail(
+        `Chat messages must contain 1-${GAME_CONFIG.chat.maxLength} characters.`,
+      );
+    }
+    consumeChatRateLimit(ctx);
+    const reason = chatScreenReason(clean);
+    if (reason) {
+      ctx.db.chat_moderation_queue.insert({
+        id: 0n,
+        authorIdentity: ctx.sender,
+        authorSlug: owner.slug,
+        content: clean,
+        reason,
+        status: "pending",
+        sessionId: actor.sessionId,
+        createdAt: ctx.timestamp,
+        reviewedAt: undefined,
+        reviewedBy: undefined,
+      });
+      recordAnalytics(ctx, "chat_quarantined", "chat");
+      return;
+    }
+    const inserted = ctx.db.chat_message.insert({
+      id: 0n,
+      authorSlug: owner.slug,
+      displayName: actor.displayName,
+      content: clean,
+      sessionId: actor.sessionId,
+      createdAt: ctx.timestamp,
+    });
+    ctx.db.chat_message_owner.insert({
+      messageId: inserted.id,
+      ownerIdentity: ctx.sender,
+    });
+    recordAnalytics(ctx, "chat_message_sent", "chat");
+  },
+);
+
+export const reportChatMessage = spacetimedb.reducer(
+  { messageId: t.u64(), reason: t.string() },
+  (ctx, { messageId, reason }) => {
+    requireVerifiedAccount(ctx);
+    requirePlayer(ctx);
+    if (!ctx.db.operator_public_profile_owner.identity.find(ctx.sender)) {
+      fail("Publish a completed operator profile before reporting chat.");
+    }
+    if (!ctx.db.chat_message.id.find(messageId))
+      fail("Chat message not found.");
+    for (const existing of ctx.db.chat_report.messageId.filter(messageId)) {
+      if (existing.reporterIdentity.isEqual(ctx.sender)) {
+        fail("You already reported this message.");
+      }
+    }
+    ctx.db.chat_report.insert({
+      id: 0n,
+      messageId,
+      reporterIdentity: ctx.sender,
+      reason: cleanReason(reason),
+      createdAt: ctx.timestamp,
+    });
+    recordAnalytics(ctx, "chat_message_reported", "chat");
+  },
+);
+
+export const muteChatOperator = spacetimedb.reducer(
+  { slug: t.string() },
+  (ctx, { slug }) => {
+    requireVerifiedAccount(ctx);
+    requirePlayer(ctx);
+    const clean = cleanSlug(slug);
+    if (!ctx.db.public_operator_profile.slug.find(clean)) {
+      fail("Operator profile not found.");
+    }
+    const key = muteKey(ctx.sender, clean);
+    if (ctx.db.chat_mute.muteKey.find(key)) return;
+    ctx.db.chat_mute.insert({
+      muteKey: key,
+      ownerIdentity: ctx.sender,
+      mutedSlug: clean,
+      createdAt: ctx.timestamp,
+    });
+  },
+);
+
+export const unmuteChatOperator = spacetimedb.reducer(
+  { slug: t.string() },
+  (ctx, { slug }) => {
+    ctx.db.chat_mute.muteKey.delete(muteKey(ctx.sender, cleanSlug(slug)));
+  },
+);
+
+export const moderateQueuedChat = spacetimedb.reducer(
+  { queueId: t.u64(), action: t.string() },
+  (ctx, { queueId, action }) => {
+    requireAuthorizedAdmin(ctx);
+    const row = ctx.db.chat_moderation_queue.id.find(queueId);
+    if (!row || row.status !== "pending")
+      fail("Moderation item is unavailable.");
+    if (action !== "approve" && action !== "reject") {
+      fail("Moderation action must be approve or reject.");
+    }
+    if (action === "approve") {
+      const author = ctx.db.player.identity.find(row.authorIdentity);
+      if (author) {
+        const inserted = ctx.db.chat_message.insert({
+          id: 0n,
+          authorSlug: row.authorSlug,
+          displayName: author.displayName,
+          content: row.content,
+          sessionId: row.sessionId,
+          createdAt: row.createdAt,
+        });
+        ctx.db.chat_message_owner.insert({
+          messageId: inserted.id,
+          ownerIdentity: row.authorIdentity,
+        });
+      }
+    }
+    ctx.db.chat_moderation_queue.id.update({
+      ...row,
+      status: action === "approve" ? "approved" : "rejected",
+      reviewedAt: ctx.timestamp,
+      reviewedBy: ctx.sender,
+    });
+  },
+);
+
+export const removeChatMessage = spacetimedb.reducer(
+  { messageId: t.u64(), reason: t.string() },
+  (ctx, { messageId, reason }) => {
+    requireAuthorizedAdmin(ctx);
+    const message = ctx.db.chat_message.id.find(messageId);
+    if (!message) fail("Chat message not found.");
+    cleanReason(reason);
+    ctx.db.chat_message.id.delete(messageId);
+    ctx.db.chat_message_owner.messageId.delete(messageId);
+    for (const report of [...ctx.db.chat_report.messageId.filter(messageId)]) {
+      ctx.db.chat_report.id.delete(report.id);
+    }
+    recordAnalytics(
+      ctx,
+      "chat_message_removed",
+      "admin",
+      1n,
+      message.sessionId,
+    );
+  },
+);
+
+export const maintainChatOnSchedule = spacetimedb.reducer(
+  { onSchedule: chatMaintenanceSchedule },
+  { maintenance: chatMaintenanceSchedule.rowType },
+  (ctx, _payload) => {
+    const cutoff = ctx.timestamp.microsSinceUnixEpoch - CHAT_RETENTION_MICROS;
+    for (const message of [...ctx.db.chat_message.iter()]) {
+      if (message.createdAt.microsSinceUnixEpoch >= cutoff) continue;
+      ctx.db.chat_message.id.delete(message.id);
+      ctx.db.chat_message_owner.messageId.delete(message.id);
+      for (const report of [
+        ...ctx.db.chat_report.messageId.filter(message.id),
+      ]) {
+        ctx.db.chat_report.id.delete(report.id);
+      }
+    }
+    for (const queueItem of [...ctx.db.chat_moderation_queue.iter()]) {
+      if (queueItem.createdAt.microsSinceUnixEpoch < cutoff) {
+        ctx.db.chat_moderation_queue.id.delete(queueItem.id);
+      }
+    }
+    for (const claim of [...ctx.db.qr_claim.iter()]) {
+      if (
+        claim.expiresAt.microsSinceUnixEpoch <
+        ctx.timestamp.microsSinceUnixEpoch
+      ) {
+        ctx.db.qr_claim.tokenHash.delete(claim.tokenHash);
+      }
+    }
+    for (const link of [...ctx.db.account_link.iter()]) {
+      if (
+        link.expiresAt.microsSinceUnixEpoch < ctx.timestamp.microsSinceUnixEpoch
+      ) {
+        ctx.db.account_link.codeHash.delete(link.codeHash);
+      }
+    }
+    for (const invite of [...ctx.db.session_invite.iter()]) {
+      if (
+        invite.expiresAt.microsSinceUnixEpoch <
+          ctx.timestamp.microsSinceUnixEpoch ||
+        invite.revoked
+      ) {
+        ctx.db.session_invite.codeHash.delete(invite.codeHash);
+      }
+    }
+    const analyticsCutoff =
+      ctx.timestamp.microsSinceUnixEpoch - ANALYTICS_RETENTION_MICROS;
+    for (const event of [...ctx.db.analytics_event.iter()]) {
+      if (event.createdAt.microsSinceUnixEpoch < analyticsCutoff) {
+        ctx.db.analytics_event.id.delete(event.id);
+      }
+    }
+  },
+);
+
+export const recordClientAnalytics = spacetimedb.reducer(
+  { name: t.string(), surface: t.string(), value: t.i64() },
+  (ctx, { name, surface, value }) => {
+    const cleanName = name.trim().toLowerCase();
+    if (
+      !allowedAnalyticsEvents.includes(
+        cleanName as (typeof allowedAnalyticsEvents)[number],
+      )
+    ) {
+      fail("Analytics event is not allowlisted.");
+    }
+    const cleanSurface = surface.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(cleanSurface)) {
+      fail("Analytics surface is invalid.");
+    }
+    if (value < -1_000_000n || value > 1_000_000n) {
+      fail("Analytics value is outside the allowed range.");
+    }
+    recordAnalytics(ctx, cleanName, cleanSurface, value);
+  },
+);
+
+export const updateAccountPreferences = spacetimedb.reducer(
+  { theme: t.string(), guideStep: t.u8(), guideCompleted: t.bool() },
+  (ctx, { theme, guideStep, guideCompleted }) => {
+    requireVerifiedAccount(ctx);
+    const cleanTheme = theme.trim().toLowerCase();
+    if (!["dark", "light", "system"].includes(cleanTheme)) {
+      fail("Theme must be dark, light, or system.");
+    }
+    if (guideStep > 32) fail("Guide step is outside the supported range.");
+    const existing = ctx.db.account_preferences.identity.find(ctx.sender);
+    const next = {
+      identity: ctx.sender,
+      theme: cleanTheme,
+      guideStep,
+      guideCompleted,
+      updatedAt: ctx.timestamp,
+    };
+    if (existing) ctx.db.account_preferences.identity.update(next);
+    else ctx.db.account_preferences.insert(next);
+    if (guideCompleted && !existing?.guideCompleted) {
+      recordAnalytics(ctx, "guide_completed", "guide");
+    }
+  },
+);
+
+export const bootstrapV2 = spacetimedb.reducer((ctx) => {
+  requireDatabaseOwner(ctx);
+  ensureV2State(ctx);
+  for (const currentPlayer of ctx.db.player.iter()) {
+    ensureCharacterState(ctx, currentPlayer.identity);
+    if (!ctx.db.preferred_session.identity.find(currentPlayer.identity)) {
+      ctx.db.preferred_session.insert({
+        identity: currentPlayer.identity,
+        sessionId: validSessionId(currentPlayer.sessionId)
+          ? currentPlayer.sessionId
+          : WORLD_ID,
+        status: "assigned",
+        source: "v1_migration",
+        queueRequestedAt: undefined,
+        updatedAt: ctx.timestamp,
+      });
+    }
+  }
+});
+
+export const createAccountLink = spacetimedb.reducer(
+  { token: t.string() },
+  (ctx, { token }) => {
+    const legacyPlayer = ctx.db.player.identity.find(ctx.sender);
+    if (!legacyPlayer) fail("Legacy operator profile not found.");
+    if (legacyPlayer.online) {
+      fail("Leave the city before linking this legacy operator to an account.");
+    }
+    const cleanToken = cleanOpaqueToken(token, "Account-link token");
+    for (const previous of [
+      ...ctx.db.account_link.legacyIdentity.filter(ctx.sender),
+    ]) {
+      if (!previous.claimedAt)
+        ctx.db.account_link.codeHash.delete(previous.codeHash);
+    }
+    const codeHash = hashValue(cleanToken);
+    if (ctx.db.account_link.codeHash.find(codeHash)) {
+      fail("Account-link token already exists.");
+    }
+    ctx.db.account_link.insert({
+      codeHash,
+      legacyIdentity: ctx.sender,
+      createdAt: ctx.timestamp,
+      expiresAt: timestampAfter(ctx.timestamp, QR_CLAIM_LIFETIME_MICROS),
+      claimedBy: undefined,
+      claimedAt: undefined,
+    });
+  },
+);
+
+export const linkAccount = spacetimedb.reducer(
+  { token: t.string() },
+  (ctx, { token }) => {
+    requireVerifiedAccount(ctx);
+    const link = ctx.db.account_link.codeHash.find(
+      hashValue(cleanOpaqueToken(token, "Account-link token")),
+    );
+    if (
+      !link ||
+      link.claimedAt ||
+      ctx.timestamp.microsSinceUnixEpoch >= link.expiresAt.microsSinceUnixEpoch
+    ) {
+      fail("Account-link token is invalid, expired, or already claimed.");
+    }
+    if (link.legacyIdentity.isEqual(ctx.sender)) {
+      fail("Legacy and authenticated identities are already the same.");
+    }
+    if (ctx.db.player.identity.find(ctx.sender)) {
+      fail("Authenticated account already owns an operator profile.");
+    }
+    const legacyPlayer = ctx.db.player.identity.find(link.legacyIdentity);
+    if (!legacyPlayer || legacyPlayer.online) {
+      fail("Legacy operator must exist and be offline before migration.");
+    }
+
+    removePlayerPresence(ctx, link.legacyIdentity);
+    ctx.db.player.insert({
+      ...legacyPlayer,
+      identity: ctx.sender,
+      online: false,
+      lastSeenAt: ctx.timestamp,
+    });
+    ctx.db.player.identity.delete(link.legacyIdentity);
+
+    const legacyProfile = ctx.db.operatorProfile.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyProfile) {
+      ctx.db.operatorProfile.insert({ ...legacyProfile, identity: ctx.sender });
+      ctx.db.operatorProfile.identity.delete(link.legacyIdentity);
+    }
+    const legacyLocation = ctx.db.playerLocation.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyLocation) {
+      ctx.db.playerLocation.insert({ ...legacyLocation, identity: ctx.sender });
+      ctx.db.playerLocation.identity.delete(link.legacyIdentity);
+    }
+    const legacyInventory = ctx.db.inventory.identity.find(link.legacyIdentity);
+    if (legacyInventory) {
+      ctx.db.inventory.insert({ ...legacyInventory, identity: ctx.sender });
+      ctx.db.inventory.identity.delete(link.legacyIdentity);
+    }
+    const legacyEconomy = ctx.db.player_economy.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyEconomy) {
+      ctx.db.player_economy.insert({ ...legacyEconomy, identity: ctx.sender });
+      ctx.db.player_economy.identity.delete(link.legacyIdentity);
+    }
+    const legacyCheckpoint = ctx.db.playerCheckpoint.playerIdentity.find(
+      link.legacyIdentity,
+    );
+    if (legacyCheckpoint) {
+      ctx.db.playerCheckpoint.insert({
+        ...legacyCheckpoint,
+        playerIdentity: ctx.sender,
+      });
+      ctx.db.playerCheckpoint.playerIdentity.delete(link.legacyIdentity);
+    }
+    const legacySummary = ctx.db.returnSummary.playerIdentity.find(
+      link.legacyIdentity,
+    );
+    if (legacySummary) {
+      ctx.db.returnSummary.insert({
+        ...legacySummary,
+        playerIdentity: ctx.sender,
+      });
+      ctx.db.returnSummary.playerIdentity.delete(link.legacyIdentity);
+    }
+    const legacyAccess = ctx.db.player_access_state.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyAccess) {
+      ctx.db.player_access_state.insert({
+        ...legacyAccess,
+        identity: ctx.sender,
+      });
+      ctx.db.player_access_state.identity.delete(link.legacyIdentity);
+    }
+    for (const schedule of [
+      ...ctx.db.playerKickExpirySchedule.playerIdentity.filter(
+        link.legacyIdentity,
+      ),
+    ]) {
+      ctx.db.playerKickExpirySchedule.id.update({
+        ...schedule,
+        playerIdentity: ctx.sender,
+      });
+    }
+    const legacyPreference = ctx.db.preferred_session.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyPreference) {
+      ctx.db.preferred_session.insert({
+        ...legacyPreference,
+        identity: ctx.sender,
+      });
+      ctx.db.preferred_session.identity.delete(link.legacyIdentity);
+    }
+    const legacyActive = ctx.db.active_character.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyActive) {
+      ctx.db.active_character.insert({ ...legacyActive, identity: ctx.sender });
+      ctx.db.active_character.identity.delete(link.legacyIdentity);
+    }
+    const legacyHint = ctx.db.hint_state.identity.find(link.legacyIdentity);
+    if (legacyHint) {
+      ctx.db.hint_state.insert({ ...legacyHint, identity: ctx.sender });
+      ctx.db.hint_state.identity.delete(link.legacyIdentity);
+    }
+    const legacyPreferences = ctx.db.account_preferences.identity.find(
+      link.legacyIdentity,
+    );
+    if (legacyPreferences) {
+      ctx.db.account_preferences.insert({
+        ...legacyPreferences,
+        identity: ctx.sender,
+      });
+      ctx.db.account_preferences.identity.delete(link.legacyIdentity);
+    }
+    const publicOwner = ctx.db.operator_public_profile_owner.identity.find(
+      link.legacyIdentity,
+    );
+    if (publicOwner) {
+      ctx.db.operator_public_profile_owner.insert({
+        ...publicOwner,
+        identity: ctx.sender,
+      });
+      ctx.db.operator_public_profile_owner.identity.delete(link.legacyIdentity);
+    }
+
+    for (const row of [
+      ...ctx.db.owned_character.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      const nextKey = ownedCharacterKey(ctx.sender, row.characterKey);
+      if (!ctx.db.owned_character.ownershipKey.find(nextKey)) {
+        ctx.db.owned_character.insert({
+          ...row,
+          ownershipKey: nextKey,
+          ownerIdentity: ctx.sender,
+        });
+      }
+      ctx.db.owned_character.ownershipKey.delete(row.ownershipKey);
+    }
+    for (const row of [
+      ...ctx.db.building.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.building.id.update({ ...row, ownerIdentity: ctx.sender });
+    }
+    for (const row of [...ctx.db.tradeOffer.iter()]) {
+      const creator = row.creatorIdentity.isEqual(link.legacyIdentity);
+      const accepted = row.acceptedBy?.isEqual(link.legacyIdentity) ?? false;
+      if (creator || accepted) {
+        ctx.db.tradeOffer.id.update({
+          ...row,
+          creatorIdentity: creator ? ctx.sender : row.creatorIdentity,
+          acceptedBy: accepted ? ctx.sender : row.acceptedBy,
+        });
+      }
+    }
+    for (const row of [
+      ...ctx.db.blackout_contribution.playerIdentity.filter(
+        link.legacyIdentity,
+      ),
+    ]) {
+      ctx.db.blackout_contribution.id.update({
+        ...row,
+        playerIdentity: ctx.sender,
+      });
+    }
+    for (const blackout of [...ctx.db.regional_blackout.iter()]) {
+      if (blackout.restoredBy?.isEqual(link.legacyIdentity)) {
+        ctx.db.regional_blackout.id.update({
+          ...blackout,
+          restoredBy: ctx.sender,
+        });
+      }
+    }
+    for (const row of [...ctx.db.worldEvent.iter()]) {
+      if (row.actorIdentity?.isEqual(link.legacyIdentity)) {
+        ctx.db.worldEvent.id.update({ ...row, actorIdentity: ctx.sender });
+      }
+    }
+    for (const row of [
+      ...ctx.db.session_invite.createdBy.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.session_invite.codeHash.update({ ...row, createdBy: ctx.sender });
+    }
+    for (const row of [...ctx.db.qr_claim.iter()]) {
+      const issued = row.issuedBy.isEqual(link.legacyIdentity);
+      const claimed = row.claimedBy?.isEqual(link.legacyIdentity) ?? false;
+      if (issued || claimed) {
+        ctx.db.qr_claim.tokenHash.update({
+          ...row,
+          issuedBy: issued ? ctx.sender : row.issuedBy,
+          claimedBy: claimed ? ctx.sender : row.claimedBy,
+        });
+      }
+    }
+    for (const row of [
+      ...ctx.db.hint_use.playerIdentity.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.hint_use.id.update({ ...row, playerIdentity: ctx.sender });
+    }
+    for (const row of [
+      ...ctx.db.hintRefillSchedule.playerIdentity.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.hintRefillSchedule.id.update({
+        ...row,
+        playerIdentity: ctx.sender,
+      });
+    }
+    for (const row of [
+      ...ctx.db.chat_message_owner.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.chat_message_owner.messageId.update({
+        ...row,
+        ownerIdentity: ctx.sender,
+      });
+    }
+    for (const row of [...ctx.db.chat_moderation_queue.iter()]) {
+      if (row.authorIdentity.isEqual(link.legacyIdentity)) {
+        ctx.db.chat_moderation_queue.id.update({
+          ...row,
+          authorIdentity: ctx.sender,
+        });
+      }
+    }
+    for (const row of [...ctx.db.chat_report.iter()]) {
+      if (row.reporterIdentity.isEqual(link.legacyIdentity)) {
+        ctx.db.chat_report.id.update({ ...row, reporterIdentity: ctx.sender });
+      }
+    }
+    for (const row of [
+      ...ctx.db.chat_mute.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      const nextKey = muteKey(ctx.sender, row.mutedSlug);
+      if (!ctx.db.chat_mute.muteKey.find(nextKey)) {
+        ctx.db.chat_mute.insert({
+          ...row,
+          muteKey: nextKey,
+          ownerIdentity: ctx.sender,
+        });
+      }
+      ctx.db.chat_mute.muteKey.delete(row.muteKey);
+    }
+    for (const row of [
+      ...ctx.db.player_entitlement.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      const nextKey = entitlementKey(ctx.sender, row.productKey);
+      if (!ctx.db.player_entitlement.entitlementKey.find(nextKey)) {
+        ctx.db.player_entitlement.insert({
+          ...row,
+          entitlementKey: nextKey,
+          ownerIdentity: ctx.sender,
+        });
+      }
+      ctx.db.player_entitlement.entitlementKey.delete(row.entitlementKey);
+    }
+    for (const row of [
+      ...ctx.db.payment_attempt.ownerIdentity.filter(link.legacyIdentity),
+    ]) {
+      ctx.db.payment_attempt.checkoutId.update({
+        ...row,
+        ownerIdentity: ctx.sender,
+      });
+    }
+
+    ctx.db.account_link.codeHash.update({
+      ...link,
+      claimedBy: ctx.sender,
+      claimedAt: ctx.timestamp,
+    });
+    ensureCharacterState(ctx);
+    syncPublicProfile(ctx);
+    recordAnalytics(ctx, "account_linked", "auth", 1n, legacyPlayer.sessionId);
+  },
+);
+
+export const requestAccountDeletion = spacetimedb.reducer(
+  { confirmation: t.string() },
+  (ctx, { confirmation }) => {
+    requireVerifiedAccount(ctx);
+    if (confirmation !== "DELETE") {
+      fail("Account deletion confirmation must exactly equal DELETE.");
+    }
+    const actor = ctx.db.player.identity.find(ctx.sender);
+    if (!actor) fail("Operator account not found.");
+    const sessionId = actor.sessionId;
+    const subjectHash = hashValue(
+      `afterhours-deletion-v2|${identityKey(ctx.sender)}`,
+    );
+    recordAnalytics(
+      ctx,
+      "account_deletion_requested",
+      "account",
+      1n,
+      sessionId,
+    );
+    ctx.db.account_deletion_audit.insert({
+      id: 0n,
+      subjectHash,
+      sessionId,
+      requestedAt: ctx.timestamp,
+      disposition: "profile_removed_financial_records_restricted",
+    });
+
+    cancelActiveTradesForPlayer(ctx, ctx.sender);
+    removePlayerPresence(ctx, ctx.sender);
+    clearPlayerKickExpirySchedules(ctx, ctx.sender);
+    clearAdminAccessExpirySchedules(ctx, ctx.sender);
+
+    const publicOwner = ctx.db.operator_public_profile_owner.identity.find(
+      ctx.sender,
+    );
+    if (publicOwner) {
+      ctx.db.public_operator_profile.slug.delete(publicOwner.slug);
+      ctx.db.operator_public_profile_owner.identity.delete(ctx.sender);
+    }
+    for (const ownership of [
+      ...ctx.db.owned_character.ownerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.owned_character.ownershipKey.delete(ownership.ownershipKey);
+    }
+    for (const entitlement of [
+      ...ctx.db.player_entitlement.ownerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.player_entitlement.entitlementKey.delete(
+        entitlement.entitlementKey,
+      );
+    }
+    for (const attempt of [
+      ...ctx.db.payment_attempt.ownerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.payment_attempt.checkoutId.update({
+        ...attempt,
+        status: "account_deleted",
+        updatedAt: ctx.timestamp,
+      });
+    }
+    for (const ownedMessage of [
+      ...ctx.db.chat_message_owner.ownerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.chat_message.id.delete(ownedMessage.messageId);
+      ctx.db.chat_message_owner.messageId.delete(ownedMessage.messageId);
+      for (const report of [
+        ...ctx.db.chat_report.messageId.filter(ownedMessage.messageId),
+      ]) {
+        ctx.db.chat_report.id.delete(report.id);
+      }
+    }
+    for (const queueItem of [
+      ...ctx.db.chat_moderation_queue.authorIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.chat_moderation_queue.id.delete(queueItem.id);
+    }
+    for (const report of [
+      ...ctx.db.chat_report.reporterIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.chat_report.id.delete(report.id);
+    }
+    for (const mute of [...ctx.db.chat_mute.ownerIdentity.filter(ctx.sender)]) {
+      ctx.db.chat_mute.muteKey.delete(mute.muteKey);
+    }
+    for (const hintUse of [
+      ...ctx.db.hint_use.playerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.hint_use.id.delete(hintUse.id);
+    }
+    for (const refill of [
+      ...ctx.db.hintRefillSchedule.playerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.hintRefillSchedule.id.delete(refill.id);
+    }
+    for (const invite of [
+      ...ctx.db.session_invite.createdBy.filter(ctx.sender),
+    ]) {
+      ctx.db.session_invite.codeHash.delete(invite.codeHash);
+    }
+    for (const claim of [...ctx.db.qr_claim.iter()]) {
+      if (claim.issuedBy.isEqual(ctx.sender)) {
+        ctx.db.qr_claim.tokenHash.delete(claim.tokenHash);
+      } else if (claim.claimedBy?.isEqual(ctx.sender)) {
+        ctx.db.qr_claim.tokenHash.update({
+          ...claim,
+          claimedBy: undefined,
+          claimedAt: undefined,
+          revoked: true,
+        });
+      }
+    }
+    for (const link of [...ctx.db.account_link.iter()]) {
+      if (
+        link.legacyIdentity.isEqual(ctx.sender) ||
+        (link.claimedBy?.isEqual(ctx.sender) ?? false)
+      ) {
+        ctx.db.account_link.codeHash.delete(link.codeHash);
+      }
+    }
+    for (const structure of [
+      ...ctx.db.building.ownerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.building.id.update({
+        ...structure,
+        ownerIdentity: Identity.zero(),
+      });
+    }
+    for (const offer of [...ctx.db.tradeOffer.iter()]) {
+      if (offer.creatorIdentity.isEqual(ctx.sender)) {
+        ctx.db.tradeOffer.id.delete(offer.id);
+      } else if (offer.acceptedBy?.isEqual(ctx.sender)) {
+        ctx.db.tradeOffer.id.update({ ...offer, acceptedBy: undefined });
+      }
+    }
+    for (const contribution of [
+      ...ctx.db.blackout_contribution.playerIdentity.filter(ctx.sender),
+    ]) {
+      ctx.db.blackout_contribution.id.update({
+        ...contribution,
+        playerIdentity: Identity.zero(),
+      });
+    }
+    for (const blackout of [...ctx.db.regional_blackout.iter()]) {
+      if (blackout.restoredBy?.isEqual(ctx.sender)) {
+        ctx.db.regional_blackout.id.update({
+          ...blackout,
+          restoredBy: undefined,
+        });
+      }
+    }
+    for (const event of [...ctx.db.worldEvent.iter()]) {
+      if (event.actorIdentity?.isEqual(ctx.sender)) {
+        ctx.db.worldEvent.id.update({ ...event, actorIdentity: undefined });
+      }
+    }
+
+    ctx.db.operatorProfile.identity.delete(ctx.sender);
+    ctx.db.playerLocation.identity.delete(ctx.sender);
+    ctx.db.inventory.identity.delete(ctx.sender);
+    ctx.db.player_economy.identity.delete(ctx.sender);
+    ctx.db.playerCheckpoint.playerIdentity.delete(ctx.sender);
+    ctx.db.returnSummary.playerIdentity.delete(ctx.sender);
+    ctx.db.preferred_session.identity.delete(ctx.sender);
+    ctx.db.active_character.identity.delete(ctx.sender);
+    ctx.db.hint_state.identity.delete(ctx.sender);
+    ctx.db.chat_rate_state.identity.delete(ctx.sender);
+    ctx.db.qr_issue_rate.identity.delete(ctx.sender);
+    ctx.db.player_access_state.identity.delete(ctx.sender);
+    ctx.db.admin_access.identity.delete(ctx.sender);
+    ctx.db.verified_account.identity.delete(ctx.sender);
+    ctx.db.account_preferences.identity.delete(ctx.sender);
+    ctx.db.player.identity.delete(ctx.sender);
+  },
+);
+
+export const configureIntegrationSecret = spacetimedb.reducer(
+  { key: t.string(), secretHash: t.string() },
+  (ctx, { key, secretHash }) => {
+    requireDatabaseOwner(ctx);
+    const cleanKey = key.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{3,48}$/.test(cleanKey)) {
+      fail("Integration secret key is invalid.");
+    }
+    const digest = validateSha256(secretHash, "Integration secret hash");
+    const existing = ctx.db.integration_secret.key.find(cleanKey);
+    const next = {
+      key: cleanKey,
+      secretHash: digest,
+      updatedAt: ctx.timestamp,
+      updatedBy: ctx.sender,
+    };
+    if (existing) ctx.db.integration_secret.key.update(next);
+    else ctx.db.integration_secret.insert(next);
+  },
+);
+
+export const configureCommerceProduct = spacetimedb.reducer(
+  { productKey: t.string(), providerProductId: t.string(), enabled: t.bool() },
+  (ctx, { productKey, providerProductId, enabled }) => {
+    requireDatabaseOwner(ctx);
+    ensureV2State(ctx);
+    const product = ctx.db.commerce_product.key.find(productKey.trim());
+    if (!product) fail("Commerce product not found.");
+    const providerId = providerProductId.trim();
+    if (providerId.length < 3 || providerId.length > 160) {
+      fail("Dodo product identifier is invalid.");
+    }
+    ctx.db.commerce_product.key.update({
+      ...product,
+      providerProductId: providerId,
+      enabled,
+    });
+  },
+);
+
+export const createPaymentAttempt = spacetimedb.reducer(
+  { checkoutId: t.string(), productKey: t.string() },
+  (ctx, { checkoutId, productKey }) => {
+    requireVerifiedAccount(ctx);
+    requirePlayer(ctx);
+    ensureV2State(ctx);
+    const cleanCheckoutId = checkoutId.trim();
+    if (cleanCheckoutId.length < 6 || cleanCheckoutId.length > 160) {
+      fail("Checkout identifier is invalid.");
+    }
+    if (ctx.db.payment_attempt.checkoutId.find(cleanCheckoutId)) {
+      fail("Checkout identifier is already registered.");
+    }
+    const product = ctx.db.commerce_product.key.find(productKey.trim());
+    if (!product?.enabled || !product.providerProductId) {
+      fail("Product checkout is not configured.");
+    }
+    ctx.db.payment_attempt.insert({
+      checkoutId: cleanCheckoutId,
+      ownerIdentity: ctx.sender,
+      productKey: product.key,
+      amountCents: product.priceCents,
+      currency: product.currency,
+      providerProductId: product.providerProductId,
+      status: "pending",
+      createdAt: ctx.timestamp,
+      updatedAt: ctx.timestamp,
+    });
+  },
+);
+
+function productCharacterKeys(
+  product: NonNullable<
+    ReturnType<GameCtx["db"]["commerce_product"]["key"]["find"]>
+  >,
+): string[] {
+  if (product.characterKey) return [product.characterKey];
+  return product.bundleKeys
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => key.length > 0);
+}
+
+function ownerHasActiveCharacterEntitlement(
+  ctx: GameCtx,
+  identity: GameCtx["sender"],
+  characterKey: string,
+): boolean {
+  for (const entitlement of ctx.db.player_entitlement.ownerIdentity.filter(
+    identity,
+  )) {
+    if (entitlement.revokedAt) continue;
+    const product = ctx.db.commerce_product.key.find(entitlement.productKey);
+    if (product && productCharacterKeys(product).includes(characterKey))
+      return true;
+  }
+  return false;
+}
+
+export const applyPaymentReceipt = spacetimedb.reducer(
+  {
+    integrationProof: t.string(),
+    receiptId: t.string(),
+    checkoutId: t.string(),
+    eventType: t.string(),
+    payloadDigest: t.string(),
+    paidProductId: t.string(),
+    paidAmountMinor: t.u32(),
+    paidCurrency: t.string(),
+  },
+  (
+    ctx,
+    {
+      integrationProof,
+      receiptId,
+      checkoutId,
+      eventType,
+      payloadDigest,
+      paidProductId,
+      paidAmountMinor,
+      paidCurrency,
+    },
+  ) => {
+    const integration = ctx.db.integration_secret.key.find("dodo-webhook");
+    if (
+      !integration ||
+      hashValue(cleanOpaqueToken(integrationProof, "Integration proof")) !==
+        integration.secretHash
+    ) {
+      fail("Payment integration authentication failed.");
+    }
+    const cleanReceiptId = receiptId.trim();
+    const digest = validateSha256(payloadDigest, "Payment payload digest");
+    const previous = ctx.db.payment_receipt.receiptId.find(cleanReceiptId);
+    if (previous) {
+      if (
+        previous.checkoutId === checkoutId.trim() &&
+        previous.eventType === eventType.trim() &&
+        previous.payloadDigest === digest
+      )
+        return;
+      fail("Payment receipt identifier was replayed with different data.");
+    }
+    const attempt = ctx.db.payment_attempt.checkoutId.find(checkoutId.trim());
+    if (!attempt) fail("Payment attempt not found.");
+    if (
+      paidProductId.trim() !== attempt.providerProductId ||
+      paidAmountMinor !== attempt.amountCents ||
+      paidCurrency.trim().toUpperCase() !== attempt.currency.toUpperCase()
+    ) {
+      fail(
+        "Signed payment values do not match the immutable checkout attempt.",
+      );
+    }
+    const event = eventType.trim().toLowerCase();
+    const successful = event === "payment.succeeded";
+    const revoking = [
+      "payment.refunded",
+      "refund.succeeded",
+      "payment.disputed",
+      "dispute.opened",
+      "dispute.lost",
+    ].includes(event);
+    if (!successful && !revoking) fail("Unsupported payment event type.");
+
+    ctx.db.payment_receipt.insert({
+      receiptId: cleanReceiptId,
+      checkoutId: attempt.checkoutId,
+      eventType: event,
+      payloadDigest: digest,
+      processedAt: ctx.timestamp,
+      processedBy: ctx.sender,
+    });
+    const ownerAccountExists =
+      ctx.db.player.identity.find(attempt.ownerIdentity) !== null &&
+      attempt.status !== "account_deleted";
+    ctx.db.payment_attempt.checkoutId.update({
+      ...attempt,
+      status:
+        successful && !ownerAccountExists
+          ? "succeeded_after_account_deletion"
+          : successful
+            ? "succeeded"
+            : "revoked",
+      updatedAt: ctx.timestamp,
+    });
+    const product = ctx.db.commerce_product.key.find(attempt.productKey);
+    if (!product) fail("Payment product catalog entry is missing.");
+    const key = entitlementKey(attempt.ownerIdentity, product.key);
+    const existingEntitlement =
+      ctx.db.player_entitlement.entitlementKey.find(key);
+    if (successful && ownerAccountExists) {
+      const nextEntitlement = {
+        entitlementKey: key,
+        ownerIdentity: attempt.ownerIdentity,
+        productKey: product.key,
+        sourceReceiptId: cleanReceiptId,
+        grantedAt: ctx.timestamp,
+        revokedAt: undefined,
+      };
+      if (existingEntitlement) {
+        ctx.db.player_entitlement.entitlementKey.update(nextEntitlement);
+      } else {
+        ctx.db.player_entitlement.insert(nextEntitlement);
+      }
+      for (const characterKey of productCharacterKeys(product)) {
+        grantCharacter(
+          ctx,
+          attempt.ownerIdentity,
+          characterKey,
+          `payment:${cleanReceiptId}`,
+        );
+      }
+    } else if (
+      revoking &&
+      existingEntitlement &&
+      !existingEntitlement.revokedAt
+    ) {
+      ctx.db.player_entitlement.entitlementKey.update({
+        ...existingEntitlement,
+        revokedAt: ctx.timestamp,
+      });
+      for (const characterKey of productCharacterKeys(product)) {
+        if (
+          !freeCharacterKeys.includes(
+            characterKey as (typeof freeCharacterKeys)[number],
+          ) &&
+          !ownerHasActiveCharacterEntitlement(
+            ctx,
+            attempt.ownerIdentity,
+            characterKey,
+          )
+        ) {
+          const ownership = ctx.db.owned_character.ownershipKey.find(
+            ownedCharacterKey(attempt.ownerIdentity, characterKey),
+          );
+          if (ownership && !ownership.revokedAt) {
+            ctx.db.owned_character.ownershipKey.update({
+              ...ownership,
+              revokedAt: ctx.timestamp,
+            });
+          }
+        }
+      }
+    }
+    recordAnalytics(
+      ctx,
+      successful ? "payment_succeeded" : "payment_revoked",
+      "commerce",
+      BigInt(attempt.amountCents),
+      sessionIdForIdentity(ctx, attempt.ownerIdentity),
+      attempt.ownerIdentity,
+    );
   },
 );
 
@@ -2042,6 +5198,9 @@ export const updatePlayerLocation = spacetimedb.reducer(
     const actor = requirePlayer(ctx);
     const destination = ctx.db.tile.id.find(tileId);
     if (!destination) fail("Taxi destination not found.");
+    if (sessionIdForTile(tileId) !== actor.sessionId) {
+      fail("Taxi destination belongs to another Night Shift.");
+    }
     const nextLocation = {
       identity: ctx.sender,
       tileId,
@@ -2055,7 +5214,10 @@ export const updatePlayerLocation = spacetimedb.reducer(
         if (existingLocation.tileId !== tileId) {
           fail("Taxi pickup must begin in your current district.");
         }
-      } else if (!existingLocation.inTaxi && existingLocation.tileId !== tileId) {
+      } else if (
+        !existingLocation.inTaxi &&
+        existingLocation.tileId !== tileId
+      ) {
         fail("Call a taxi before changing districts.");
       }
       ctx.db.playerLocation.identity.update(nextLocation);
@@ -2084,9 +5246,13 @@ export const build = spacetimedb.reducer(
   { tileId: t.u32(), buildingKind: t.string() },
   (ctx, { tileId, buildingKind }) => {
     requireMove(ctx);
+    const actor = requirePlayer(ctx);
     const kind = asBuildingKind(buildingKind);
     const targetTile = ctx.db.tile.id.find(tileId);
     if (!targetTile) fail("Tile not found.");
+    if (sessionIdForTile(tileId) !== actor.sessionId) {
+      fail("That tile belongs to another Night Shift.");
+    }
     if (targetTile.resource === "civic")
       fail("The Civic Core cannot be built on.");
     if (!targetTile.online)
@@ -2101,8 +5267,8 @@ export const build = spacetimedb.reducer(
       tileId,
       kind,
       ownerIdentity: ctx.sender,
-      health: 100,
-      maxHealth: 100,
+      health: characterAdjustedAmount(ctx, "structure", 100),
+      maxHealth: characterAdjustedAmount(ctx, "structure", 100),
       createdAt: ctx.timestamp,
       updatedAt: ctx.timestamp,
     });
@@ -2115,9 +5281,17 @@ export const build = spacetimedb.reducer(
     let food = currentWorld.food;
     let powerValue = currentWorld.power;
     let stability = currentWorld.stability;
-    if (kind === "shelter") populationCap += 25;
+    if (kind === "shelter") {
+      populationCap += characterAdjustedAmount(ctx, "shelter", 25);
+    }
     if (kind === "farm") food = clamp(food + 5, 0, 1000);
-    if (kind === "reactor") powerValue = clamp(powerValue + 10, 0, 1000);
+    if (kind === "reactor") {
+      powerValue = clamp(
+        powerValue + characterAdjustedAmount(ctx, "reactor", 10),
+        0,
+        1000,
+      );
+    }
     if (kind === "medbay") stability = clamp(stability + 3, 0, 100);
     if (kind === "defense") stability = clamp(stability + 5, 0, 100);
     ctx.db.world.id.update({
@@ -2146,8 +5320,12 @@ export const repair = spacetimedb.reducer(
   { buildingId: t.u64() },
   (ctx, { buildingId }) => {
     requireMove(ctx);
+    const actor = requirePlayer(ctx);
     const target = ctx.db.building.id.find(buildingId);
     if (!target) fail("Building not found.");
+    if (sessionIdForTile(target.tileId) !== actor.sessionId) {
+      fail("That building belongs to another Night Shift.");
+    }
     const targetTile = ctx.db.tile.id.find(target.tileId);
     if (!targetTile?.online) fail("That building is in an offline district.");
     if (target.health >= target.maxHealth)
@@ -2155,7 +5333,10 @@ export const repair = spacetimedb.reducer(
     spendResources(ctx, { tech: 1 });
     ctx.db.building.id.update({
       ...target,
-      health: Math.min(target.maxHealth, target.health + 35),
+      health: Math.min(
+        target.maxHealth,
+        target.health + characterAdjustedAmount(ctx, "repair", 35),
+      ),
       updatedAt: ctx.timestamp,
     });
     const currentWorld = requireWorld(ctx);
@@ -2191,7 +5372,11 @@ export const feed = spacetimedb.reducer(
     const currentWorld = requireWorld(ctx);
     ctx.db.world.id.update({
       ...currentWorld,
-      food: clamp(currentWorld.food + amount * 8, 0, 1000),
+      food: clamp(
+        currentWorld.food + characterAdjustedAmount(ctx, "food", amount * 8),
+        0,
+        1000,
+      ),
       stability: clamp(currentWorld.stability + Math.ceil(amount / 2), 0, 100),
     });
     consumeMove(ctx);
@@ -2214,7 +5399,11 @@ export const power = spacetimedb.reducer(
     const currentWorld = requireWorld(ctx);
     ctx.db.world.id.update({
       ...currentWorld,
-      power: clamp(currentWorld.power + amount * 10, 0, 1000),
+      power: clamp(
+        currentWorld.power + characterAdjustedAmount(ctx, "power", amount * 10),
+        0,
+        1000,
+      ),
     });
     consumeMove(ctx);
     recordEvent(
@@ -2230,8 +5419,12 @@ export const defend = spacetimedb.reducer(
   { tileId: t.u32() },
   (ctx, { tileId }) => {
     requireMove(ctx);
+    const actor = requirePlayer(ctx);
     const targetTile = ctx.db.tile.id.find(tileId);
     if (!targetTile) fail("Tile not found.");
+    if (sessionIdForTile(tileId) !== actor.sessionId) {
+      fail("That tile belongs to another Night Shift.");
+    }
     if (!targetTile.online) fail("That district is offline.");
     const structures = [...ctx.db.building.tileId.filter(tileId)];
     if (structures.length === 0)
@@ -2240,14 +5433,21 @@ export const defend = spacetimedb.reducer(
     for (const structure of structures) {
       ctx.db.building.id.update({
         ...structure,
-        health: Math.min(structure.maxHealth, structure.health + 10),
+        health: Math.min(
+          structure.maxHealth,
+          structure.health + characterAdjustedAmount(ctx, "defense", 10),
+        ),
         updatedAt: ctx.timestamp,
       });
     }
     const currentWorld = requireWorld(ctx);
     ctx.db.world.id.update({
       ...currentWorld,
-      stability: clamp(currentWorld.stability + 4, 0, 100),
+      stability: clamp(
+        currentWorld.stability + characterAdjustedAmount(ctx, "stability", 4),
+        0,
+        100,
+      ),
     });
     consumeMove(ctx);
     recordEvent(
@@ -2265,6 +5465,9 @@ export const sabotage = spacetimedb.reducer(
     const actor = requireMove(ctx);
     const targetTile = ctx.db.tile.id.find(tileId);
     if (!targetTile) fail("Tile not found.");
+    if (sessionIdForTile(tileId) !== actor.sessionId) {
+      fail("That tile belongs to another Night Shift.");
+    }
     if (!targetTile.online || targetTile.resource === "civic") {
       fail("That tile cannot be sabotaged.");
     }
@@ -2349,7 +5552,7 @@ export const marketBuy = spacetimedb.reducer(
     const total = price.buyPrice * amount;
     const economy = ensurePlayerEconomy(ctx);
     if (economy.credits < total) {
-      fail(`Not enough USD: need $${total}, have $${economy.credits}.`);
+      fail(`Not enough City Credits: need ${total}, have ${economy.credits}.`);
     }
     const currentInventory = requireInventory(ctx);
     if (!canReceiveResource(ctx, ctx.sender, selectedResource, amount)) {
@@ -2362,7 +5565,7 @@ export const marketBuy = spacetimedb.reducer(
     recordEvent(
       ctx,
       "market_buy",
-      `${actor.displayName} bought ${amount} ${selectedResource} from the City Market for $${total} USD.`,
+      `${actor.displayName} bought ${amount} ${selectedResource} from the City Market for ${total} City Credits.`,
       ctx.sender,
     );
   },
@@ -2389,7 +5592,7 @@ export const marketSell = spacetimedb.reducer(
     const total = price.sellPrice * amount;
     const economy = ensurePlayerEconomy(ctx);
     if (economy.credits + total > GAME_CONFIG.maxCredits) {
-      fail("USD balance would exceed the allowed range.");
+      fail("City Credits balance would exceed the allowed range.");
     }
     ctx.db.inventory.identity.update(
       withResource(currentInventory, selectedResource, -amount),
@@ -2398,7 +5601,7 @@ export const marketSell = spacetimedb.reducer(
     recordEvent(
       ctx,
       "market_sell",
-      `${actor.displayName} sold ${amount} ${selectedResource} to the City Market for $${total} USD.`,
+      `${actor.displayName} sold ${amount} ${selectedResource} to the City Market for ${total} City Credits.`,
       ctx.sender,
     );
   },
@@ -2435,9 +5638,15 @@ export const createTrade = spacetimedb.reducer(
       fail("You already have the maximum number of active offers.");
     }
     const now = ctx.timestamp.microsSinceUnixEpoch;
+    const effectiveTradeCooldown = characterAdjustedDuration(
+      ctx,
+      "cooldown",
+      TRADE_COOLDOWN_MICROS,
+      false,
+    );
     if (
       actor.lastTradeAtMicros > 0n &&
-      now - actor.lastTradeAtMicros < TRADE_COOLDOWN_MICROS
+      now - actor.lastTradeAtMicros < effectiveTradeCooldown
     ) {
       fail("Trade cooldown is still active.");
     }
@@ -2451,9 +5660,12 @@ export const createTrade = spacetimedb.reducer(
       wantAmount,
       status: "active",
       createdAt: ctx.timestamp,
-      expiresAtMicros: now + TRADE_EXPIRY_MICROS,
+      expiresAtMicros:
+        now +
+        characterAdjustedDuration(ctx, "trade", TRADE_EXPIRY_MICROS, true),
       acceptedBy: undefined,
       acceptedAt: undefined,
+      sessionId: actor.sessionId,
     });
     ctx.db.player.identity.update({ ...actor, lastTradeAtMicros: now });
     recordEvent(
@@ -2476,18 +5688,16 @@ export const acceptTrade = spacetimedb.reducer(
     if (offer.creatorIdentity.isEqual(ctx.sender)) {
       fail("You cannot accept your own trade.");
     }
+    if (offer.sessionId !== actor.sessionId) {
+      fail("Trades cannot cross Night Shift sessions.");
+    }
     const give = asResource(offer.giveResource);
     const want = asResource(offer.wantResource);
     if (!canReceiveResource(ctx, ctx.sender, give, offer.giveAmount)) {
       fail("Your inventory cannot receive the offered resources.");
     }
     if (
-      !canReceiveResource(
-        ctx,
-        offer.creatorIdentity,
-        want,
-        offer.wantAmount,
-      )
+      !canReceiveResource(ctx, offer.creatorIdentity, want, offer.wantAmount)
     ) {
       fail("The creator's inventory cannot receive the requested resources.");
     }
@@ -2532,6 +5742,9 @@ export const cancelTrade = spacetimedb.reducer(
     if (!offer.creatorIdentity.isEqual(ctx.sender)) {
       fail("Only the creator may cancel this trade.");
     }
+    if (offer.sessionId !== sessionIdForIdentity(ctx)) {
+      fail("Trade belongs to another Night Shift.");
+    }
     const give = asResource(offer.giveResource);
     ctx.db.tradeOffer.id.update({ ...offer, status: "cancelled" });
     grantResource(ctx, ctx.sender, give, offer.giveAmount);
@@ -2565,9 +5778,7 @@ export const expirePlayerKickOnSchedule = spacetimedb.reducer(
     ) {
       ctx.db.playerKickExpirySchedule.insert({
         id: 0n,
-        scheduledAt: ScheduleAt.time(
-          access.kickedUntil.microsSinceUnixEpoch,
-        ),
+        scheduledAt: ScheduleAt.time(access.kickedUntil.microsSinceUnixEpoch),
         playerIdentity: access.identity,
         expectedKickedUntil: access.kickedUntil,
       });
@@ -2605,14 +5816,11 @@ export const expireAdminAccessOnSchedule = spacetimedb.reducer(
       return;
     }
     if (
-      ctx.timestamp.microsSinceUnixEpoch <
-      access.expiresAt.microsSinceUnixEpoch
+      ctx.timestamp.microsSinceUnixEpoch < access.expiresAt.microsSinceUnixEpoch
     ) {
       ctx.db.adminAccessExpirySchedule.insert({
         id: 0n,
-        scheduledAt: ScheduleAt.time(
-          access.expiresAt.microsSinceUnixEpoch,
-        ),
+        scheduledAt: ScheduleAt.time(access.expiresAt.microsSinceUnixEpoch),
         adminIdentity: access.identity,
         expectedExpiresAt: access.expiresAt,
       });
@@ -2631,7 +5839,7 @@ export const expireRegionalBlackoutOnSchedule = spacetimedb.reducer(
   { onSchedule: regionalBlackoutExpirySchedule },
   { scheduledExpiry: regionalBlackoutExpirySchedule.rowType },
   (ctx, { scheduledExpiry }) => {
-    const blackout = ensureRegionalBlackout(ctx);
+    const blackout = ensureRegionalBlackout(ctx, scheduledExpiry.sessionId);
     if (
       !blackout.active ||
       blackout.sequence !== scheduledExpiry.blackoutSequence
@@ -2644,121 +5852,233 @@ export const expireRegionalBlackoutOnSchedule = spacetimedb.reducer(
     ) {
       ctx.db.regionalBlackoutExpirySchedule.insert({
         id: 0n,
-        scheduledAt: ScheduleAt.time(
-          blackout.expiresAt.microsSinceUnixEpoch,
-        ),
+        scheduledAt: ScheduleAt.time(blackout.expiresAt.microsSinceUnixEpoch),
         blackoutSequence: blackout.sequence,
+        sessionId: scheduledExpiry.sessionId,
       });
       return;
     }
-    restoreRegionalBlackout(ctx, "expired");
+    restoreRegionalBlackout(
+      ctx,
+      "expired",
+      undefined,
+      scheduledExpiry.sessionId,
+    );
   },
 );
+
+function tickWorldSession(ctx: GameCtx, sessionId: number): void {
+  ensureP0State(ctx, sessionId);
+  expireRegionalBlackout(ctx, sessionId);
+  const currentWorld = requireWorld(ctx, sessionId);
+  const nextTick = currentWorld.tickCount + 1n;
+  for (const currentPlayer of [...ctx.db.player.iter()]) {
+    if (currentPlayer.sessionId !== sessionId) continue;
+    if (!currentPlayer.canAct) {
+      ctx.db.player.identity.update({ ...currentPlayer, canAct: true });
+    }
+    const economy = ensurePlayerEconomy(ctx, currentPlayer.identity);
+    if (economy.heat > 0) {
+      updatePlayerEconomy(ctx, currentPlayer.identity, {
+        heatDelta: -Math.min(economy.heat, GAME_CONFIG.heat.decayPerTick),
+      });
+    }
+  }
+  let farmProduction = 0;
+  let reactorProduction = 0;
+  let medbayStrength = 0;
+  let defenseStrength = 0;
+  let shelterCapacity = 0;
+  for (const structure of [...ctx.db.building.iter()]) {
+    if (sessionIdForTile(structure.tileId) !== sessionId) continue;
+    const structureTile = ctx.db.tile.id.find(structure.tileId);
+    if (!structureTile?.online || structure.health === 0) continue;
+    let health = structure.health;
+    if (nextTick % 4n === 0n && health > 1) {
+      health -= 1;
+      ctx.db.building.id.update({
+        ...structure,
+        health,
+        updatedAt: ctx.timestamp,
+      });
+    }
+    const efficiency = health / structure.maxHealth;
+    if (structure.kind === "farm") farmProduction += Math.floor(8 * efficiency);
+    if (structure.kind === "reactor")
+      reactorProduction += Math.floor(10 * efficiency);
+    if (structure.kind === "medbay") medbayStrength += efficiency;
+    if (structure.kind === "defense") defenseStrength += efficiency;
+    if (structure.kind === "shelter")
+      shelterCapacity += Math.floor(25 * efficiency);
+  }
+  const foodDemand = Math.max(1, Math.ceil(currentWorld.population / 15));
+  const powerDemand = Math.max(
+    1,
+    Math.ceil(currentWorld.population / 20) + currentWorld.activeBuildings * 2,
+  );
+  const nextFood = clamp(
+    currentWorld.food + farmProduction - foodDemand,
+    0,
+    1000,
+  );
+  const nextPower = clamp(
+    currentWorld.power + reactorProduction - powerDemand,
+    0,
+    1000,
+  );
+  const nextPopulationCap =
+    GAME_CONFIG.worldStart.basePopulationCap + shelterCapacity;
+  const needsMet = nextFood > 0 && nextPower > 0;
+  let nextPopulation = currentWorld.population;
+  if (needsMet && nextPopulation < nextPopulationCap) {
+    nextPopulation = Math.min(
+      nextPopulationCap,
+      nextPopulation + Math.max(1, Math.floor(nextPopulation / 25)),
+    );
+  } else if (!needsMet) {
+    const loss = Math.max(1, 5 - Math.floor(medbayStrength * 2));
+    nextPopulation = Math.max(0, nextPopulation - loss);
+  }
+  let stabilityDelta = needsMet ? 1 : -5;
+  stabilityDelta += Math.floor(defenseStrength);
+  if (currentWorld.blackoutActive) stabilityDelta -= 3;
+  const nextStability = clamp(currentWorld.stability + stabilityDelta, 0, 100);
+  if (nextPopulation === 0 || nextStability === 0) {
+    startNextNightShift(ctx, currentWorld, nextTick);
+    return;
+  }
+  ctx.db.world.id.update({
+    ...currentWorld,
+    population: nextPopulation,
+    populationCap: nextPopulationCap,
+    food: nextFood,
+    power: nextPower,
+    stability: nextStability,
+    ageTicks: currentWorld.ageTicks + 1n,
+    tickCount: nextTick,
+    lastTickAt: ctx.timestamp,
+  });
+  recordEvent(
+    ctx,
+    "world_tick",
+    `Tick ${nextTick}: population ${nextPopulation}, food ${nextFood}, power ${nextPower}.`,
+    undefined,
+    sessionId,
+  );
+}
+
+function pulseWorldSession(ctx: GameCtx, sessionId: number): void {
+  ensureP0State(ctx, sessionId);
+  expireRegionalBlackout(ctx, sessionId);
+  const currentWorld = requireWorld(ctx, sessionId);
+  const nextPulse = currentWorld.pulseCount + 1n;
+  const forceDemoBlackout =
+    !currentWorld.blackoutActive &&
+    nextPulse % GAME_CONFIG.demoBlackoutEveryPulses === 0n;
+  let dieOne = forceDemoBlackout ? 3 : ctx.random.integerInRange(1, 6);
+  let dieTwo = forceDemoBlackout ? 4 : ctx.random.integerInRange(1, 6);
+  if (
+    currentWorld.blackoutCount === 0n &&
+    nextPulse < GAME_CONFIG.demoBlackoutEveryPulses &&
+    dieOne + dieTwo === 7
+  ) {
+    dieTwo += dieTwo < 6 ? 1 : -1;
+  }
+  const total = dieOne + dieTwo;
+  const nextWorld = {
+    ...currentWorld,
+    pulseCount: nextPulse,
+    lastPulseDieOne: dieOne,
+    lastPulseDieTwo: dieTwo,
+    lastPulseTotal: total,
+    lastPulseAt: ctx.timestamp,
+  };
+  if (total === 7) {
+    ctx.db.world.id.update(nextWorld);
+    if (!currentWorld.blackoutActive) {
+      if (forceDemoBlackout) {
+        startRegionalBlackout(ctx, sessionId, "east", "tech");
+      } else {
+        const targetId =
+          resourceTileIds[
+            ctx.random.integerInRange(0, resourceTileIds.length - 1)
+          ];
+        const target = tileSeeds.find((seed) => seed.id === targetId);
+        if (!target || target.resource === "civic") {
+          fail("Blackout target could not be selected.");
+        }
+        startRegionalBlackout(
+          ctx,
+          sessionId,
+          target.district,
+          asResource(target.resource),
+        );
+      }
+      return;
+    }
+    recordEvent(
+      ctx,
+      "blackout_continues",
+      "Pulse 7: the blackout continues.",
+      undefined,
+      sessionId,
+    );
+    return;
+  }
+  let payouts = 0;
+  for (const currentPlayer of ctx.db.player.iter()) {
+    if (currentPlayer.sessionId !== sessionId) continue;
+    const homeTile = ctx.db.tile.id.find(currentPlayer.homeTileId);
+    if (
+      !homeTile ||
+      !homeTile.online ||
+      homeTile.pulseNumber !== total ||
+      homeTile.resource === "civic"
+    )
+      continue;
+    const producedResource = asResource(homeTile.resource);
+    const productionModifier = characterModifierPercent(
+      ctx,
+      "production",
+      currentPlayer.identity,
+    );
+    if (
+      productionModifier < 0 &&
+      nextPulse % BigInt(Math.max(1, Math.floor(100 / -productionModifier))) ===
+        0n
+    ) {
+      continue;
+    }
+    const currentInventory = ctx.db.inventory.identity.find(
+      currentPlayer.identity,
+    );
+    if (!currentInventory) continue;
+    if (!canReceiveResource(ctx, currentPlayer.identity, producedResource, 1))
+      continue;
+    ctx.db.inventory.identity.update(
+      withResource(currentInventory, producedResource, 1),
+    );
+    payouts += 1;
+  }
+  ctx.db.world.id.update(nextWorld);
+  recordEvent(
+    ctx,
+    "world_pulse",
+    `Pulse ${total} paid ${payouts} district steward${payouts === 1 ? "" : "s"}.`,
+    undefined,
+    sessionId,
+  );
+}
 
 export const worldTick = spacetimedb.reducer(
   { onSchedule: worldTickSchedule },
   { scheduledTick: worldTickSchedule.rowType },
   (ctx, _payload) => {
-    ensureP0State(ctx);
-    expireRegionalBlackout(ctx);
+    ensureV2State(ctx);
     expireTrades(ctx);
-    const currentWorld = requireWorld(ctx);
-    const nextTick = currentWorld.tickCount + 1n;
-    for (const currentPlayer of [...ctx.db.player.iter()]) {
-      if (!currentPlayer.canAct) {
-        ctx.db.player.identity.update({ ...currentPlayer, canAct: true });
-      }
-      const economy = ensurePlayerEconomy(ctx, currentPlayer.identity);
-      if (economy.heat > 0) {
-        updatePlayerEconomy(ctx, currentPlayer.identity, {
-          heatDelta: -Math.min(economy.heat, GAME_CONFIG.heat.decayPerTick),
-        });
-      }
+    for (let sessionId = 1; sessionId <= SESSION_COUNT; sessionId += 1) {
+      tickWorldSession(ctx, sessionId);
     }
-    let farmProduction = 0;
-    let reactorProduction = 0;
-    let medbayStrength = 0;
-    let defenseStrength = 0;
-    let shelterCapacity = 0;
-    for (const structure of [...ctx.db.building.iter()]) {
-      const structureTile = ctx.db.tile.id.find(structure.tileId);
-      if (!structureTile?.online || structure.health === 0) continue;
-      let health = structure.health;
-      if (nextTick % 4n === 0n && health > 1) {
-        health -= 1;
-        ctx.db.building.id.update({
-          ...structure,
-          health,
-          updatedAt: ctx.timestamp,
-        });
-      }
-      const efficiency = health / structure.maxHealth;
-      if (structure.kind === "farm")
-        farmProduction += Math.floor(8 * efficiency);
-      if (structure.kind === "reactor")
-        reactorProduction += Math.floor(10 * efficiency);
-      if (structure.kind === "medbay") medbayStrength += efficiency;
-      if (structure.kind === "defense") defenseStrength += efficiency;
-      if (structure.kind === "shelter")
-        shelterCapacity += Math.floor(25 * efficiency);
-    }
-    const foodDemand = Math.max(1, Math.ceil(currentWorld.population / 15));
-    const powerDemand = Math.max(
-      1,
-      Math.ceil(currentWorld.population / 20) +
-        currentWorld.activeBuildings * 2,
-    );
-    const nextFood = clamp(
-      currentWorld.food + farmProduction - foodDemand,
-      0,
-      1000,
-    );
-    const nextPower = clamp(
-      currentWorld.power + reactorProduction - powerDemand,
-      0,
-      1000,
-    );
-    const nextPopulationCap =
-      GAME_CONFIG.worldStart.basePopulationCap + shelterCapacity;
-    const needsMet = nextFood > 0 && nextPower > 0;
-    let nextPopulation = currentWorld.population;
-    if (needsMet && nextPopulation < nextPopulationCap) {
-      nextPopulation = Math.min(
-        nextPopulationCap,
-        nextPopulation + Math.max(1, Math.floor(nextPopulation / 25)),
-      );
-    } else if (!needsMet) {
-      const loss = Math.max(1, 5 - Math.floor(medbayStrength * 2));
-      nextPopulation = Math.max(0, nextPopulation - loss);
-    }
-    let stabilityDelta = needsMet ? 1 : -5;
-    stabilityDelta += Math.floor(defenseStrength);
-    if (currentWorld.blackoutActive) stabilityDelta -= 3;
-    const nextStability = clamp(
-      currentWorld.stability + stabilityDelta,
-      0,
-      100,
-    );
-    if (nextPopulation === 0 || nextStability === 0) {
-      startNextNightShift(ctx, currentWorld, nextTick);
-      return;
-    }
-    ctx.db.world.id.update({
-      ...currentWorld,
-      population: nextPopulation,
-      populationCap: nextPopulationCap,
-      food: nextFood,
-      power: nextPower,
-      stability: nextStability,
-      ageTicks: currentWorld.ageTicks + 1n,
-      tickCount: nextTick,
-      lastTickAt: ctx.timestamp,
-    });
-    recordEvent(
-      ctx,
-      "world_tick",
-      `Tick ${nextTick}: population ${nextPopulation}, food ${nextFood}, power ${nextPower}.`,
-    );
   },
 );
 
@@ -2766,101 +6086,10 @@ export const worldPulse = spacetimedb.reducer(
   { onSchedule: worldPulseSchedule },
   { scheduledPulse: worldPulseSchedule.rowType },
   (ctx, _payload) => {
-    ensureP0State(ctx);
-    expireRegionalBlackout(ctx);
+    ensureV2State(ctx);
     expireTrades(ctx);
-    const currentWorld = requireWorld(ctx);
-    const nextPulse = currentWorld.pulseCount + 1n;
-    const forceDemoBlackout =
-      !currentWorld.blackoutActive &&
-      nextPulse % GAME_CONFIG.demoBlackoutEveryPulses === 0n;
-    let dieOne = forceDemoBlackout
-      ? 3
-      : ctx.random.integerInRange(1, 6);
-    let dieTwo = forceDemoBlackout
-      ? 4
-      : ctx.random.integerInRange(1, 6);
-    if (
-      currentWorld.blackoutCount === 0n &&
-      nextPulse < GAME_CONFIG.demoBlackoutEveryPulses &&
-      dieOne + dieTwo === 7
-    ) {
-      dieTwo += dieTwo < 6 ? 1 : -1;
+    for (let sessionId = 1; sessionId <= SESSION_COUNT; sessionId += 1) {
+      pulseWorldSession(ctx, sessionId);
     }
-    const total = dieOne + dieTwo;
-    let nextWorld = {
-      ...currentWorld,
-      pulseCount: nextPulse,
-      lastPulseDieOne: dieOne,
-      lastPulseDieTwo: dieTwo,
-      lastPulseTotal: total,
-      lastPulseAt: ctx.timestamp,
-    };
-    if (total === 7) {
-      ctx.db.world.id.update(nextWorld);
-      if (!currentWorld.blackoutActive) {
-        if (forceDemoBlackout) {
-          startRegionalBlackout(ctx, "east", "tech");
-        } else {
-          const targetId =
-            resourceTileIds[
-              ctx.random.integerInRange(0, resourceTileIds.length - 1)
-            ];
-          const target = tileSeeds.find((seed) => seed.id === targetId);
-          if (!target || target.resource === "civic") {
-            fail("Blackout target could not be selected.");
-          }
-          startRegionalBlackout(
-            ctx,
-            target.district,
-            asResource(target.resource),
-          );
-        }
-        return;
-      }
-      recordEvent(
-        ctx,
-        "blackout_continues",
-        "Pulse 7: the blackout continues.",
-      );
-      return;
-    }
-    let payouts = 0;
-    for (const currentPlayer of ctx.db.player.iter()) {
-      const homeTile = ctx.db.tile.id.find(currentPlayer.homeTileId);
-      if (
-        !homeTile ||
-        !homeTile.online ||
-        homeTile.pulseNumber !== total ||
-        homeTile.resource === "civic"
-      ) {
-        continue;
-      }
-      const producedResource = asResource(homeTile.resource);
-      const currentInventory = ctx.db.inventory.identity.find(
-        currentPlayer.identity,
-      );
-      if (!currentInventory) continue;
-      if (
-        !canReceiveResource(
-          ctx,
-          currentPlayer.identity,
-          producedResource,
-          1,
-        )
-      ) {
-        continue;
-      }
-      ctx.db.inventory.identity.update(
-        withResource(currentInventory, producedResource, 1),
-      );
-      payouts += 1;
-    }
-    ctx.db.world.id.update(nextWorld);
-    recordEvent(
-      ctx,
-      "world_pulse",
-      `Pulse ${total} paid ${payouts} district steward${payouts === 1 ? "" : "s"}.`,
-    );
   },
 );

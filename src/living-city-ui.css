@@ -2924,3 +2924,238 @@
   .ah-admin-sessionbar { margin-inline: 10px; }
   .ah-admin-confirm > div { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* V2 HUD identity, measurable status, and theme controls ---------------- */
+.ah-city-brand > .ah-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ah-district-meter {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: var(--ah-line-bright);
+}
+
+.ah-district-meter > i {
+  display: block;
+  height: 100%;
+  background: var(--ah-signal);
+}
+
+.ah-city-brand .ah-brand img {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+}
+
+.ah-city-brand .ah-brand > span {
+  display: grid;
+  min-width: 0;
+}
+
+.ah-city-brand .ah-brand strong {
+  overflow: hidden;
+  font-family: var(--ah-display);
+  font-size: clamp(1.24rem, 1.65vw, 1.72rem);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ah-city-brand .ah-brand small {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ah-muted);
+  font-family: var(--ah-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ah-city-tools {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 44px minmax(0, 1fr);
+  border-left: 1px solid var(--ah-line-bright);
+}
+
+.ah-city-tools > .ah-theme-toggle {
+  display: grid;
+  width: 44px;
+  min-height: 100%;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--ah-line);
+  background: transparent;
+  color: var(--ah-muted);
+  cursor: pointer;
+}
+
+.ah-city-tools > .ah-theme-toggle:hover { color: var(--ah-signal); background: rgba(230, 255, 87, 0.055); }
+.ah-city-tools > .ah-profile-chip { border-left: 0; }
+
+.ah-city-metric-bar {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--ah-line);
+}
+
+.ah-city-metric-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--ah-cyan);
+}
+
+.ah-city-metrics > div.is-positive .ah-city-metric-bar > i { background: var(--ah-positive); }
+.ah-city-metrics > div.is-warning .ah-city-metric-bar > i { background: var(--ah-warning); }
+.ah-city-metrics > div.is-critical .ah-city-metric-bar > i { background: var(--ah-critical); }
+
+.ah-hint-control { position: relative; }
+.ah-hint-control > button { display: inline-flex; min-height: 42px; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--ah-line-bright); background: rgba(8, 10, 12, 0.9); color: var(--ah-paper); font-family: var(--ah-mono); font-size: 0.75rem; text-transform: uppercase; cursor: pointer; }
+.ah-hint-control > button > svg,
+.ah-hint-control > button > b { color: var(--ah-signal); }
+.ah-hint-card { position: absolute; z-index: 30; right: 0; bottom: calc(100% + 8px); width: min(360px, calc(100vw - 24px)); border: 1px solid var(--ah-line-bright); border-top: 2px solid var(--ah-signal); background: #101316; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.46); }
+.ah-hint-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--ah-line); }
+.ah-hint-card header small,
+.ah-hint-card header strong { display: block; }
+.ah-hint-card header small { color: var(--ah-muted); font-family: var(--ah-mono); font-size: 0.6875rem; text-transform: uppercase; }
+.ah-hint-card header strong { margin-top: 4px; font-family: var(--ah-display); font-size: 1.1rem; text-transform: uppercase; }
+.ah-hint-card header button { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--ah-line); background: transparent; color: var(--ah-paper); cursor: pointer; }
+.ah-hint-card > p { margin: 0; padding: 16px 14px; color: var(--ah-muted); font-size: 0.8125rem; line-height: 1.55; }
+.ah-hint-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--ah-line); }
+.ah-hint-card footer span { color: var(--ah-muted); font-family: var(--ah-mono); font-size: 0.6875rem; }
+.ah-hint-card footer button { min-height: 38px; padding: 7px 10px; border: 1px solid var(--ah-signal); background: var(--ah-signal); color: #08090b; font-family: var(--ah-mono); font-size: 0.6875rem; font-weight: 800; text-transform: uppercase; cursor: pointer; }
+.ah-hint-card footer button:disabled { cursor: not-allowed; opacity: 0.48; }
+
+.ah-profile-character-impact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin: 0;
+  background: var(--ah-line);
+}
+
+.ah-profile-character-impact > div {
+  padding: 10px 12px;
+  background: var(--ah-panel);
+}
+
+.ah-profile-character-impact dt,
+.ah-profile-character-impact dd { margin: 0; }
+.ah-profile-character-impact dt { color: var(--ah-muted); font-family: var(--ah-mono); font-size: 0.62rem; text-transform: uppercase; }
+.ah-profile-character-impact dd { margin-top: 5px; color: var(--ah-paper); font-size: 0.74rem; }
+.ah-profile-character-impact > div:first-child dd { color: var(--ah-positive); }
+.ah-profile-character-impact > div:last-child dd { color: var(--ah-warning); }
+
+.ah-profile-personal-qr {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--ah-line-bright);
+  color: var(--ah-paper);
+  text-decoration: none;
+}
+
+.ah-profile-personal-qr img { width: 58px; height: 58px; image-rendering: pixelated; }
+.ah-profile-personal-qr strong,
+.ah-profile-personal-qr small { display: block; }
+.ah-profile-personal-qr strong { font-family: var(--ah-display); text-transform: uppercase; }
+.ah-profile-personal-qr small { margin-top: 3px; color: var(--ah-muted); font-size: 0.68rem; }
+
+.ah-profile-delete-account { border-top: 1px solid var(--ah-line); padding-top: 10px; }
+.ah-profile-delete-account summary { display: inline-flex; align-items: center; gap: 6px; color: var(--ah-critical); font-family: var(--ah-mono); font-size: 0.65rem; text-transform: uppercase; cursor: pointer; }
+.ah-profile-delete-account p { margin: 10px 0; color: var(--ah-muted); font-size: 0.7rem; line-height: 1.5; }
+.ah-profile-delete-account label { display: block; margin-bottom: 5px; color: var(--ah-muted); font-family: var(--ah-mono); font-size: 0.61rem; text-transform: uppercase; }
+.ah-profile-delete-account > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+.ah-profile-delete-account input { min-width: 0; border: 1px solid var(--ah-line-bright); background: var(--ah-ink); color: var(--ah-paper); padding: 8px; }
+.ah-profile-delete-account button { border: 1px solid var(--ah-critical); background: transparent; color: var(--ah-critical); padding: 8px 10px; font-family: var(--ah-mono); font-size: 0.62rem; text-transform: uppercase; }
+.ah-profile-delete-account button:disabled { opacity: 0.45; }
+.ah-profile-delete-account > span { display: block; margin-top: 7px; color: var(--ah-critical); font-size: 0.68rem; }
+
+@media (max-width: 900px) {
+  .ah-city-tools { grid-column: 2; grid-row: 1; border-bottom: 1px solid var(--ah-line); }
+  .ah-city-tools > .ah-profile-chip { grid-column: auto; grid-row: auto; border-bottom: 0; }
+}
+
+@media (max-width: 700px) {
+  .ah-city-brand .ah-brand img { width: 36px; height: 36px; }
+  .ah-city-brand .ah-brand strong { font-size: 1.08rem; }
+  .ah-city-brand .ah-brand small { display: none; }
+  .ah-city-tools { grid-template-columns: 40px minmax(0, 1fr); }
+  .ah-city-tools > .ah-theme-toggle { width: 40px; min-height: 54px; }
+  .ah-city-metric-bar { margin-top: 7px; }
+  .ah-district-heading h2 { white-space: normal; }
+  .ah-radial-controls button { min-width: 44px; min-height: 44px; }
+  .ah-game-drawer { touch-action: pan-y; }
+}
+
+@media (max-width: 430px) {
+  .ah-city-header { grid-template-columns: minmax(140px, 0.85fr) minmax(170px, 1.15fr); }
+  .ah-city-brand { padding-inline: 8px; }
+  .ah-city-tools { grid-template-columns: 36px minmax(0, 1fr); }
+  .ah-city-tools > .ah-theme-toggle { width: 36px; }
+  .ah-profile-chip { gap: 6px; padding-inline: 7px; }
+  .ah-profile-crest { width: 32px; height: 32px; }
+  .ah-city-metrics dt { font-size: 0.58rem; }
+  .ah-city-metrics dd { font-size: 0.9rem; }
+  .ah-radial-controls button:nth-child(-n + 2) { display: inline-flex; align-items: center; justify-content: center; }
+  .ah-radial-mode-note { white-space: normal; }
+}
+
+/* Light mode preserves the night map as a tactical inset while making all
+   readable DOM controls and panels light. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ah-ink: #eceee5;
+  --ah-ink-raised: #f8f8f1;
+  --ah-panel: rgba(252, 252, 246, 0.96);
+  --ah-line: rgba(16, 20, 18, 0.16);
+  --ah-line-bright: rgba(16, 20, 18, 0.34);
+  --ah-paper: #101412;
+  --ah-muted: #606a63;
+  --ah-signal: #899d00;
+  --ah-cyan: #177b79;
+  --ah-positive: #24763a;
+  --ah-warning: #9c6811;
+  --ah-critical: #b93625;
+}
+
+:root[data-theme='light'] body,
+:root[data-theme='light'] .afterhours-app,
+:root[data-theme='light'] .afterhours-app.is-living-city { background: #e7e9e0; color: var(--ah-paper); }
+:root[data-theme='light'] .ah-city-header,
+:root[data-theme='light'] .ah-command-deck,
+:root[data-theme='light'] .ah-city-eventbar,
+:root[data-theme='light'] .ah-first-shift,
+:root[data-theme='light'] .ah-district-summary,
+:root[data-theme='light'] .ah-profile-drawer,
+:root[data-theme='light'] .ah-game-drawer,
+:root[data-theme='light'] .ah-game-drawer > header { background: rgba(248, 248, 241, 0.97); }
+:root[data-theme='light'] .ah-profile-chip { background: #f4f5ee; }
+:root[data-theme='light'] .ah-profile-field input[type='text'],
+:root[data-theme='light'] .ah-profile-field select,
+:root[data-theme='light'] .ah-color-control,
+:root[data-theme='light'] .ah-district-summary > select { background: #fff; color: var(--ah-paper); }
+:root[data-theme='light'] .ah-district-summary dl > div,
+:root[data-theme='light'] .ah-profile-economy-grid > div { background: #f7f8f1; }
+:root[data-theme='light'] .ah-first-shift > p { color: #465049; }
+:root[data-theme='light'] .ah-hint-card { background: #f8f8f1; }

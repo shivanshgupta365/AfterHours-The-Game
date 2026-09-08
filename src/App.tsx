@@ -24,6 +24,7 @@ import {
   ExitPanel,
   FirstShiftObjective,
   InventoryPanel,
+  HintControl,
   JoinPanel,
   MobilePrimaryAction,
   OperatorLeaderboard,
@@ -39,6 +40,7 @@ import {
   type HexTileView,
   type BlackoutRecoveryView,
   type MarketPriceView,
+  type CharacterProfileOption,
   type OperatorEconomyView,
   type OperatorCrest,
   type OperatorLeaderboardEntry,
@@ -142,6 +144,14 @@ function asTileResource(value: string): TileResourceKind {
 }
 
 function asRole(value: string): OperatorRole {
+  const campaignRoles: Record<string, OperatorRole> = {
+    architect: 'builder',
+    cultivator: 'quartermaster',
+    engineer: 'watch',
+    operator: 'gridkeeper',
+    medic: 'medic',
+  };
+  if (value in campaignRoles) return campaignRoles[value];
   if (
     value === 'builder' ||
     value === 'quartermaster' ||
@@ -190,6 +200,16 @@ function countdownLabel(seconds: number) {
 
 function counted(value: bigint, singular: string, plural = `${singular}s`) {
   return `${value} ${value === 1n ? singular : plural}`;
+}
+
+function operatorSlug(callsign: string, identityHex?: string) {
+  const base = callsign
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 22) || 'operator';
+  return `${base}-${identityHex?.slice(-6).toLowerCase() ?? 'night'}`.slice(0, 32);
 }
 
 function inventoryResources(row: Inventory | undefined): ResourceAmount[] {
@@ -250,25 +270,46 @@ function drawerTitle(panel: UtilityPanel) {
   return titles[panel];
 }
 
-function App() {
+function App({
+  authenticated = false,
+  onDeleteAccount,
+}: {
+  authenticated?: boolean;
+  onDeleteAccount?: () => Promise<void>;
+}) {
   const connection = useSpacetimeDB();
   const { identity, isActive: connected } = connection;
-  const [players, playersReady] = useTable(tables.player);
-  const [inventories, inventoriesReady] = useTable(tables.inventory);
-  const [worlds, worldReady] = useTable(tables.world);
-  const [tiles, tilesReady] = useTable(tables.tile);
-  const [buildings] = useTable(tables.building);
-  const [tradeOffers] = useTable(tables.tradeOffer);
-  const [returnSummaries] = useTable(tables.returnSummary);
-  const [operatorProfiles, profilesReady] = useTable(tables.operatorProfile);
-  const [playerEconomies, economiesReady] = useTable(tables.playerEconomy);
+  const [players, playersReady] = useTable(tables.mySessionPlayers);
+  const [inventories, inventoriesReady] = useTable(tables.myInventory);
+  const [worlds, worldReady] = useTable(tables.mySessionWorld);
+  const [tiles, tilesReady] = useTable(tables.mySessionTiles);
+  const [buildings] = useTable(tables.mySessionBuildings);
+  const [tradeOffers] = useTable(tables.mySessionTradeOffers);
+  const [returnSummaries] = useTable(tables.myReturnSummary);
+  const [operatorProfiles, profilesReady] = useTable(
+    tables.mySessionOperatorProfiles,
+  );
+  const [playerEconomies, economiesReady] = useTable(tables.myPlayerEconomy);
   const [marketPrices, marketReady] = useTable(tables.marketPrice);
-  const [regionalBlackouts, blackoutReady] = useTable(tables.regionalBlackout);
+  const [regionalBlackouts, blackoutReady] = useTable(
+    tables.mySessionBlackout,
+  );
   const [blackoutContributions, contributionsReady] = useTable(
-    tables.blackoutContribution,
+    tables.mySessionBlackoutContributions,
   );
   const [playerAccessRows, playerAccessReady] = useTable(
     tables.myPlayerAccessStatus,
+  );
+  const [hintRows, hintsReady] = useTable(tables.myHintStatus);
+  const [characterDefinitions, charactersReady] = useTable(
+    tables.characterDefinition,
+  );
+  const [ownedCharacters, ownershipReady] = useTable(tables.myCharacters);
+  const [activeCharacters, activeCharacterReady] = useTable(
+    tables.myActiveCharacter,
+  );
+  const [publicProfileRows, publicProfileReady] = useTable(
+    tables.myPublicOperatorProfile,
   );
 
   const joinWorld = useReducer(reducers.joinWorld);
@@ -290,6 +331,9 @@ function App() {
   const updateOperatorProfile = useReducer(reducers.updateOperatorProfile);
   const leaveWorld = useReducer(reducers.leaveWorld);
   const reenterWorld = useReducer(reducers.reenterWorld);
+  const useHint = useReducer(reducers.useHint);
+  const selectCharacter = useReducer(reducers.selectCharacter);
+  const publishOperatorProfile = useReducer(reducers.publishOperatorProfile);
 
   const [callsign, setCallsign] = useState(() => sessionAtBoot.callsign);
   const [joining, setJoining] = useState(false);
@@ -329,8 +373,12 @@ function App() {
   const [leaveError, setLeaveError] = useState<string>();
   const [reentryPending, setReentryPending] = useState(false);
   const [reentryError, setReentryError] = useState<string>();
+  const [hintPending, setHintPending] = useState(false);
+  const [selectedCharacterKey, setSelectedCharacterKey] = useState('');
   const autoRejoinedIdentity = useRef<string>();
   const tutorialHydratedIdentity = useRef<string>();
+  const drawerPriorFocus = useRef<HTMLElement | null>(null);
+  const drawerGesture = useRef<{ x: number; y: number }>();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
@@ -370,6 +418,8 @@ function App() {
   useEffect(() => {
     if (!activePanel) return;
 
+    drawerPriorFocus.current = document.activeElement as HTMLElement | null;
+
     const closeOperationsPanel = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -377,7 +427,10 @@ function App() {
     };
 
     window.addEventListener('keydown', closeOperationsPanel);
-    return () => window.removeEventListener('keydown', closeOperationsPanel);
+    return () => {
+      window.removeEventListener('keydown', closeOperationsPanel);
+      drawerPriorFocus.current?.focus({ preventScroll: true });
+    };
   }, [activePanel]);
 
   const currentPlayer = useMemo(
@@ -420,7 +473,43 @@ function App() {
     marketReady &&
     blackoutReady &&
     contributionsReady &&
-    playerAccessReady;
+    playerAccessReady &&
+    hintsReady &&
+    charactersReady &&
+    ownershipReady &&
+    activeCharacterReady &&
+    publicProfileReady;
+
+  const hintStatus = hintRows[0];
+  const activeCharacterKey = activeCharacters[0]?.characterKey ?? '';
+  const activeCharacter = characterDefinitions.find(
+    character => character.key === activeCharacterKey,
+  );
+  const characterOptions = useMemo<CharacterProfileOption[]>(() => {
+    const owned = new Set(
+      ownedCharacters
+        .filter(character => !character.revokedAt)
+        .map(character => character.characterKey),
+    );
+    return characterDefinitions
+      .filter(character => character.enabled && owned.has(character.key))
+      .map(character => ({
+        key: character.key,
+        label: character.displayName,
+        role: titleCase(character.role),
+        premium: character.premium,
+        boon: `+${character.boonPercent}% ${titleCase(character.boonStat)}`,
+        tradeoff: `${character.tradeoffPercent}% ${titleCase(character.tradeoffStat)}`,
+      }));
+  }, [characterDefinitions, ownedCharacters]);
+  const publicProfileUrl = publicProfileRows[0]
+    ? `${window.location.origin}/operator/${encodeURIComponent(publicProfileRows[0].slug)}`
+    : undefined;
+  const hintRefillLabel = hintStatus?.nextRefillAt
+    ? `Next charge in ${countdownLabel(
+        (hintStatus.nextRefillAt.toDate().getTime() - now) / 1_000,
+      )}`
+    : undefined;
 
   useEffect(() => {
     if (!identityHex || !currentPlayerAccess) return;
@@ -621,6 +710,10 @@ function App() {
     if (!profileOpen) setProfileDraft(persistedProfile);
   }, [persistedProfile, profileOpen]);
 
+  useEffect(() => {
+    if (!profileOpen) setSelectedCharacterKey(activeCharacterKey);
+  }, [activeCharacterKey, profileOpen]);
+
   const visibleProfile = profileOpen ? profileDraft : persistedProfile;
 
   const visiblePlayers = useMemo(
@@ -764,6 +857,22 @@ function App() {
   ]);
 
   const selectedTile = tileViews.find(tile => tile.id === selectedTileId);
+  const hintText = useMemo(() => {
+    const kind = hintStatus?.lastHintKey.split(':').at(-1);
+    const district = selectedTile?.label;
+    if (kind === 'objective') {
+      return 'Start with the highlighted First Shift objective; it is the safest path to early city capacity.';
+    }
+    if (kind === 'resource') {
+      return district
+        ? `${district} is selected. Compare its resource badge with the action cost before committing.`
+        : 'Select a lit district whose resource badge matches the action cost shown in District Command.';
+    }
+    if (kind === 'cooperate') {
+      return 'Check the live operator roster before spending scarce reserves; a complementary role may already be covering this district.';
+    }
+    return undefined;
+  }, [hintStatus?.lastHintKey, selectedTile?.label]);
   const selectedTileRow = tiles.find(row => row.id.toString() === selectedTileId);
   const selectedBuildings = selectedTileRow
     ? buildingsByTile.get(selectedTileRow.id) ?? []
@@ -1473,12 +1582,25 @@ function App() {
     setProfileSaving(true);
     setProfileError(undefined);
     try {
+      if (
+        selectedCharacterKey &&
+        selectedCharacterKey !== activeCharacterKey
+      ) {
+        await selectCharacter({ characterKey: selectedCharacterKey });
+      }
       await updateOperatorProfile({
         displayName: profileDraft.callsign.trim(),
         role: profileDraft.role,
         suitColor: profileDraft.suitColor,
         crest: profileDraft.crest,
       });
+      if (authenticated) {
+        await publishOperatorProfile({
+          slug:
+            publicProfileRows[0]?.slug ??
+            operatorSlug(profileDraft.callsign, identityHex),
+        });
+      }
       storeCallsign(profileDraft.callsign.trim());
       setCallsign(profileDraft.callsign.trim());
       setProfileOpen(false);
@@ -1490,6 +1612,18 @@ function App() {
       setProfileError(errorMessage(error));
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function handleHint() {
+    if (hintPending || !hintStatus?.charges) return;
+    setHintPending(true);
+    try {
+      await useHint({ context: selectedTileId ? `district_${selectedTileId}` : 'city_overview' });
+    } catch (error) {
+      setNotice({ message: errorMessage(error), tone: 'error' });
+    } finally {
+      setHintPending(false);
     }
   }
 
@@ -1642,6 +1776,7 @@ function App() {
           profile={visibleProfile}
           homeTileId={currentPlayer.homeTileId}
           economy={operatorEconomy}
+          characterLabel={activeCharacter?.displayName}
           profileOpen={profileOpen}
           onToggleProfile={() => setProfileOpen(value => !value)}
         />
@@ -1655,9 +1790,14 @@ function App() {
           leaving={leavePending}
           error={profileError}
           leaveError={leaveError}
+          activeCharacterKey={selectedCharacterKey || activeCharacterKey}
+          characterOptions={characterOptions}
+          profileUrl={publicProfileUrl}
           onChange={setProfileDraft}
+          onCharacterChange={setSelectedCharacterKey}
           onSave={() => void saveProfile()}
           onLeave={() => void handleLeave()}
+          onDeleteAccount={authenticated ? onDeleteAccount : undefined}
           onCancel={() => {
             setProfileDraft(persistedProfile);
             setProfileError(undefined);
@@ -1773,6 +1913,13 @@ function App() {
           </p>
 
           <nav className="ah-secondary-operations" aria-label="City operations">
+            <HintControl
+              remaining={hintStatus?.charges ?? 0}
+              nextRefillLabel={hintRefillLabel}
+              hint={hintText}
+              disabled={hintPending}
+              onUse={() => void handleHint()}
+            />
             <button
               className="ah-guide-button ah-footer-operation-tab"
               type="button"
@@ -1812,6 +1959,23 @@ function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="city-operations-drawer-title"
+            onPointerDown={event => {
+              if (event.pointerType === 'touch') {
+                drawerGesture.current = { x: event.clientX, y: event.clientY };
+              }
+            }}
+            onPointerUp={event => {
+              const start = drawerGesture.current;
+              drawerGesture.current = undefined;
+              if (
+                event.pointerType === 'touch' &&
+                start &&
+                event.clientX - start.x > 80 &&
+                Math.abs(event.clientY - start.y) < 64
+              ) {
+                setActivePanel(undefined);
+              }
+            }}
           >
             <header>
               <div>

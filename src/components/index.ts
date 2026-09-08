@@ -4,10 +4,24 @@ export {
   type BlackoutRecoveryPanelProps,
 } from './BlackoutRecoveryPanel';
 export {
+  AdSlot,
+  ConsentControl,
+  resetConsentChoice,
+  type AdSlotProps,
+  type ConsentChoice,
+} from './AdSlot';
+export { BrandLockup, type BrandLockupProps } from './BrandLockup';
+export { AdSensePlacement, type AdSensePlacementProps } from './AdSensePlacement';
+export {
   CityMarketPanel,
   type CityMarketPanelProps,
 } from './CityMarketPanel';
 export { CityHeader, type CityHeaderProps } from './CityHeader';
+export {
+  CommunityChatPanel,
+  type CommunityChatPanelProps,
+  type CommunityMessage,
+} from './CommunityChatPanel';
 export {
   CommandDeck,
   MobilePrimaryAction,
@@ -23,11 +37,13 @@ export {
   type FirstShiftObjectiveProps,
 } from './FirstShiftObjective';
 export { HexBoard, type HexBoardProps } from './HexBoard';
+export { HintControl, type HintControlProps } from './HintControl';
 export { InventoryPanel, type InventoryPanelProps } from './InventoryPanel';
 export { JoinPanel, type JoinPanelProps } from './JoinPanel';
 export { PulseCountdown, type PulseCountdownProps } from './PulseCountdown';
 export {
   OperatorProfileDrawer,
+  type CharacterProfileOption,
   type OperatorProfileDrawerProps,
 } from './OperatorProfileDrawer';
 export { ExitPanel, type ExitPanelProps } from './ExitPanel';
@@ -51,5 +67,6 @@ export {
 } from './RadialCityMap';
 export { TileActionDrawer, type TileActionDrawerProps } from './TileActionDrawer';
 export { TradePanel, type TradePanelProps } from './TradePanel';
+export { ThemeToggle } from './ThemeToggle';
 export { WorldHud, type WorldHudProps } from './WorldHud';
 export * from './types';

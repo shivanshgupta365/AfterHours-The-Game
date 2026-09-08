@@ -10,11 +10,10 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  id: __t.u64().primaryKey(),
-  blackoutSequence: __t.u64().name("blackout_sequence"),
-  playerIdentity: __t.identity().name("player_identity"),
-  resource: __t.string(),
-  amount: __t.u32(),
-  createdAt: __t.timestamp().name("created_at"),
-});
+import {
+  ChatModerationQueue,
+} from "./types";
+
+export const params = {
+};
+export const returnType = __t.array(ChatModerationQueue)

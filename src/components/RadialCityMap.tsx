@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import type { HexTileView, OperatorProfile } from './types';
 
 export interface RadialMapBuilding {
@@ -36,6 +36,12 @@ export interface RadialCityMapProps {
 }
 
 type Point = { x: number; y: number };
+type TouchGesture = {
+  distance?: number;
+  x?: number;
+  y?: number;
+  panning?: boolean;
+};
 
 const POSITIONS: Record<number, Point> = {
   1: { x: 600, y: 110 },
@@ -171,6 +177,8 @@ export function RadialCityMap({
   onViewModeChange,
 }: RadialCityMapProps) {
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  const touchGesture = useRef<TouchGesture>({});
   const selectedNumber = Number(selectedTileId);
   const selectedPoint = POSITIONS[selectedNumber] ?? POSITIONS[homeTileId] ?? { x: 600, y: 310 };
   const focus = viewMode === 'street' ? selectedPoint : { x: 600, y: 310 };
@@ -192,14 +200,64 @@ export function RadialCityMap({
   }, [operators]);
 
   useEffect(() => {
+    setPan({ x: 0, y: 0 });
     if (viewMode === 'street') setZoom(value => Math.max(1.42, value));
     else setZoom(value => Math.min(1.15, value));
   }, [viewMode, selectedTileId]);
 
   const zoomIn = () => setZoom(value => Math.min(2.15, value + 0.15));
   const zoomOut = () => setZoom(value => Math.max(0.72, value - 0.15));
-  const transform = `translate(600 310) scale(${zoom}) translate(${-focus.x} ${-focus.y})`;
+  const resetView = () => {
+    setPan({ x: 0, y: 0 });
+    setZoom(viewMode === 'street' ? 1.45 : 1);
+  };
+  const transform = `translate(600 310) scale(${zoom}) translate(${-focus.x + pan.x} ${-focus.y + pan.y})`;
   const roadPath = 'M600 110L600 210L600 310L600 410L600 510M955 210L760 260L600 310L440 360L245 410M1010 310L760 360L600 310L440 260L190 310M955 410L600 310L395 138M805 482L600 310L245 210M805 138L600 310L395 482';
+
+  function touchDistance(event: ReactTouchEvent<HTMLElement>) {
+    const first = event.touches[0];
+    const second = event.touches[1];
+    return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
+  }
+
+  function handleTouchStart(event: ReactTouchEvent<HTMLElement>) {
+    if (event.touches.length === 2) {
+      touchGesture.current = { distance: touchDistance(event) };
+      return;
+    }
+    const touch = event.touches[0];
+    touchGesture.current = { x: touch?.clientX, y: touch?.clientY, panning: false };
+  }
+
+  function handleTouchMove(event: ReactTouchEvent<HTMLElement>) {
+    if (event.touches.length === 2) {
+      const distance = touchDistance(event);
+      const previous = touchGesture.current.distance;
+      if (previous) {
+        event.preventDefault();
+        setZoom(value => Math.max(0.72, Math.min(2.15, value * (distance / previous))));
+      }
+      touchGesture.current = { distance };
+      return;
+    }
+    const touch = event.touches[0];
+    const previousX = touchGesture.current.x;
+    const previousY = touchGesture.current.y;
+    if (!touch || previousX === undefined || previousY === undefined) return;
+    const dx = touch.clientX - previousX;
+    const dy = touch.clientY - previousY;
+    const horizontalIntent = touchGesture.current.panning || Math.abs(dx) > Math.abs(dy) * 1.35;
+    if (horizontalIntent && Math.abs(dx) + Math.abs(dy) > 2) {
+      event.preventDefault();
+      touchGesture.current.panning = true;
+      setPan(value => ({
+        x: Math.max(-190 / zoom, Math.min(190 / zoom, value.x + dx / zoom)),
+        y: Math.max(-110 / zoom, Math.min(110 / zoom, value.y + dy / zoom)),
+      }));
+    }
+    touchGesture.current.x = touch.clientX;
+    touchGesture.current.y = touch.clientY;
+  }
 
   return (
     <section
@@ -208,6 +266,10 @@ export function RadialCityMap({
       aria-describedby="radial-map-keyboard-help"
       aria-keyshortcuts="Meta++ Control++ Meta+- Control+-"
       tabIndex={0}
+      onDoubleClick={resetView}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={() => { touchGesture.current = {}; }}
       onPointerDown={event => {
         if (!(event.target as Element).closest('button')) {
           event.currentTarget.focus({ preventScroll: true });
@@ -318,13 +380,13 @@ export function RadialCityMap({
       <div className="ah-radial-controls" aria-label="Map controls">
         <button type="button" aria-label="Zoom out, Command or Control minus" aria-keyshortcuts="Meta+- Control+-" onClick={zoomOut}>−</button>
         <button type="button" aria-label="Zoom in, Command or Control plus" aria-keyshortcuts="Meta++ Control++" onClick={zoomIn}>+</button>
-        <button type="button" aria-label="Fit city in view" onClick={() => setZoom(viewMode === 'street' ? 1.45 : 1)}>Fit</button>
+        <button type="button" aria-label="Fit city in view" onClick={resetView}>Fit</button>
         <button type="button" aria-pressed={viewMode === 'street'} onClick={() => onViewModeChange(viewMode === 'street' ? 'tactical' : 'street')}>{viewMode === 'street' ? 'Map' : 'Inspect'} · E</button>
       </div>
       <p className="ah-radial-mode-note" id="radial-map-keyboard-help">
         {viewMode === 'street'
-          ? `Inspection · ${Math.round(zoom * 100)}% · ⌘/Ctrl +/− zoom · E map`
-          : `Shared city · ${Math.round(zoom * 100)}% · click sector · ⌘/Ctrl +/− zoom`}
+          ? `Inspection · ${Math.round(zoom * 100)}% · pinch or +/− · E map`
+          : `Shared city · ${Math.round(zoom * 100)}% · drag sideways · pinch or +/−`}
       </p>
     </section>
   );

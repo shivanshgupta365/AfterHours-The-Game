@@ -9,13 +9,13 @@ Validated against SpacetimeDB 2.10.0 and the React client on 2026-09-05.
 | SpacetimeDB module build | Pass |
 | Local publish/migration | Pass |
 | Exact world seed | Pass: 19 tiles |
-| Private schedules | Pass: Maincloud runs one 10-minute Tick and one 12-minute Pulse interval; every active blackout receives one exact private 15-minute expiry row. |
+| Private schedules | Pass: one Tick and one Pulse interval. Source now adds one private one-shot expiry row per active blackout; live migration verification is pending publish. |
 | Offline simulation | Pass: counters advance with no player action |
 | First build path | Pass: starter cache builds Shelter atomically |
-| New-player economy | Pass: newly inserted economies start at $50; existing economy rows are preserved unchanged. |
-| Admin unlock boundary | Pass: password validation and per-identity 8-hour grants live only in SpacetimeDB; five failures inside five minutes lock that identity for 15 minutes. |
-| Admin event privacy | Pass: raw `WorldEvent` rows are private; unauthorized `AdminEventLog` views are empty and `MyAdminAccess` exposes only the requesting identity's status. |
-| One-move rule | Pass: action locks until the next authoritative 10-minute world tick. |
+| New-player economy | Source contract: a newly inserted economy starts at 50 credits; existing economy rows are returned unchanged. Live verification is pending publish. |
+| Admin unlock boundary | Source contract: password validation and per-identity 8-hour grants live only in SpacetimeDB; five failures inside five minutes lock that identity for 15 minutes. Live verification is pending publish. |
+| Admin event privacy | Source contract: raw `WorldEvent` rows are private; unauthorized `AdminEventLog` views are empty and `MyAdminAccess` exposes only the requesting identity's status. Live verification is pending publish. |
+| One-move rule | Pass: action locks until the next authoritative world tick. Source cadence is now 10 minutes; live cadence verification is pending publish. |
 | Shared replication | Pass: second identity sees building and live presence |
 | Trade escrow/cancel | Pass: resources lock and refund atomically |
 | Cross-player trade | Pass: two inventories settle in one transaction |

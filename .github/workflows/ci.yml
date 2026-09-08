@@ -1,0 +1,64 @@
+name: V2 quality gates
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - v2/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:v2:rules
+      - run: npm run audit:security
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  spacetimedb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spacetimedb/package-lock.json
+      - run: npm ci
+        working-directory: spacetimedb
+      - name: Install pinned SpacetimeDB CLI
+        run: |
+          curl -sSf https://install.spacetimedb.com | sh -s -- --yes
+          "$HOME/.local/bin/spacetime" version install 2.10.0 --use --yes
+          cd spacetimedb
+          "$HOME/.local/bin/spacetime" build
+      - run: node qa/v2-backend-smoke.mjs
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

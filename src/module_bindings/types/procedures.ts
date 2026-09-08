@@ -6,3 +6,16 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as GetAdminAnalyticsProcedure from "../get_admin_analytics_procedure";
+import * as GetAdminChatModerationQueueProcedure from "../get_admin_chat_moderation_queue_procedure";
+import * as GetAdminEventLogProcedure from "../get_admin_event_log_procedure";
+import * as GetAdminOperatorRosterProcedure from "../get_admin_operator_roster_procedure";
+
+export type GetAdminAnalyticsArgs = __Infer<typeof GetAdminAnalyticsProcedure.params>;
+export type GetAdminAnalyticsResult = __Infer<typeof GetAdminAnalyticsProcedure.returnType>;
+export type GetAdminChatModerationQueueArgs = __Infer<typeof GetAdminChatModerationQueueProcedure.params>;
+export type GetAdminChatModerationQueueResult = __Infer<typeof GetAdminChatModerationQueueProcedure.returnType>;
+export type GetAdminEventLogArgs = __Infer<typeof GetAdminEventLogProcedure.params>;
+export type GetAdminEventLogResult = __Infer<typeof GetAdminEventLogProcedure.returnType>;
+export type GetAdminOperatorRosterArgs = __Infer<typeof GetAdminOperatorRosterProcedure.params>;
+export type GetAdminOperatorRosterResult = __Infer<typeof GetAdminOperatorRosterProcedure.returnType>;

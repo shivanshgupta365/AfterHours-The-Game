@@ -11,10 +11,11 @@ import {
   Hexagon,
   LogOut,
   RadioTower,
+  Trash2,
   Waves,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import {
-  OPERATOR_ROLES,
   type OperatorEconomyView,
   type OperatorCrest,
   type OperatorProfile,
@@ -29,19 +30,25 @@ export interface OperatorProfileDrawerProps {
   leaving?: boolean;
   error?: string;
   leaveError?: string;
+  activeCharacterKey?: string;
+  characterOptions?: readonly CharacterProfileOption[];
+  profileUrl?: string;
   onChange: (profile: OperatorProfile) => void;
+  onCharacterChange?: (characterKey: string) => void;
   onSave: () => void;
   onCancel: () => void;
   onLeave: () => void;
+  onDeleteAccount?: () => Promise<void>;
 }
 
-const roleLabels: Record<OperatorProfile['role'], string> = {
-  gridkeeper: 'Gridkeeper',
-  builder: 'Builder',
-  quartermaster: 'Quartermaster',
-  medic: 'Medic',
-  watch: 'Night Watch',
-};
+export interface CharacterProfileOption {
+  key: string;
+  label: string;
+  role: string;
+  premium: boolean;
+  boon: string;
+  tradeoff: string;
+}
 
 const crestOptions: Array<{
   value: OperatorCrest;
@@ -62,14 +69,42 @@ export function OperatorProfileDrawer({
   leaving = false,
   error,
   leaveError,
+  activeCharacterKey,
+  characterOptions = [],
+  profileUrl,
   onChange,
+  onCharacterChange,
   onSave,
   onCancel,
   onLeave,
+  onDeleteAccount,
 }: OperatorProfileDrawerProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const leaveDialogRef = useRef<HTMLDivElement>(null);
   const leaveTriggerRef = useRef<HTMLButtonElement>(null);
+  const [profileQr, setProfileQr] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!profileUrl) {
+      setProfileQr('');
+      return;
+    }
+    void QRCode.toDataURL(profileUrl, {
+      width: 176,
+      margin: 1,
+      color: { dark: '#101316', light: '#e6ff57' },
+      errorCorrectionLevel: 'M',
+    }).then(source => {
+      if (!cancelled) setProfileQr(source);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileUrl]);
 
   useEffect(() => {
     if (!open) setConfirmLeave(false);
@@ -137,26 +172,34 @@ export function OperatorProfileDrawer({
         />
       </label>
 
-      <label className="ah-profile-field" htmlFor="operator-role">
-        <span>Civic role</span>
+      <label className="ah-profile-field" htmlFor="operator-character">
+        <span>Character · role synchronized</span>
         <select
-          id="operator-role"
-          value={profile.role}
+          id="operator-character"
+          value={activeCharacterKey}
           disabled={saving || leaving || confirmLeave}
-          onChange={event =>
-            onChange({
-              ...profile,
-              role: event.target.value as OperatorProfile['role'],
-            })
-          }
+          onChange={event => onCharacterChange?.(event.target.value)}
         >
-          {OPERATOR_ROLES.map(role => (
-            <option key={role} value={role}>
-              {roleLabels[role]}
+          {characterOptions.map(character => (
+            <option key={character.key} value={character.key}>
+              {character.label} · {character.role}
             </option>
           ))}
         </select>
       </label>
+
+      {characterOptions.find(character => character.key === activeCharacterKey) ? (
+        <dl className="ah-profile-character-impact">
+          <div>
+            <dt>Capability</dt>
+            <dd>{characterOptions.find(character => character.key === activeCharacterKey)!.boon}</dd>
+          </div>
+          <div>
+            <dt>Trade-off</dt>
+            <dd>{characterOptions.find(character => character.key === activeCharacterKey)!.tradeoff}</dd>
+          </div>
+        </dl>
+      ) : null}
 
       <label className="ah-profile-field" htmlFor="operator-color">
         <span>Suit signal</span>
@@ -200,9 +243,16 @@ export function OperatorProfileDrawer({
         <span>Home beacon · Sector {String(homeTileId).padStart(2, '0')}</span>
       </div>
 
+      {profileUrl ? (
+        <a className="ah-profile-personal-qr" href={profileUrl} target="_blank" rel="noreferrer">
+          {profileQr ? <img src={profileQr} alt={`Personal QR for ${profile.callsign}`} /> : null}
+          <span><strong>Personal operator QR</strong><small>Open your privacy-safe public profile</small></span>
+        </a>
+      ) : null}
+
       {economy ? (
         <dl className="ah-profile-economy-grid" aria-label="Operator standing">
-          <div><dt>USD balance</dt><dd>${economy.credits.toLocaleString()}</dd></div>
+          <div><dt>City Credits</dt><dd>{economy.credits.toLocaleString()} CR</dd></div>
           <div><dt>Legacy</dt><dd>{economy.legacy}</dd></div>
           <div><dt>Reputation</dt><dd>{economy.reputation}</dd></div>
           <div className={economy.heat >= 80 ? 'is-critical' : ''}><dt>Heat</dt><dd>{economy.heat} / 100</dd></div>
@@ -246,7 +296,7 @@ export function OperatorProfileDrawer({
           <div>
             <strong id="leave-game-title">Leave this game?</strong>
             <span id="leave-game-description">
-              Your server slot will be released. Your operator, USD, reserves,
+              Your server slot will be released. Your operator, City Credits, reserves,
               buildings and long-term progress stay saved for your return.
             </span>
             {leaveError ? <p role="alert">{leaveError}</p> : null}
@@ -270,6 +320,40 @@ export function OperatorProfileDrawer({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {onDeleteAccount ? (
+        <details className="ah-profile-delete-account">
+          <summary><Trash2 size={13} aria-hidden="true" /> Delete account data</summary>
+          <p>This permanently removes your account, profile, chat, and personal game state. Required payment evidence is retained in restricted records.</p>
+          <label htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
+          <div>
+            <input
+              id="delete-account-confirmation"
+              value={deleteConfirmation}
+              autoComplete="off"
+              disabled={deletePending}
+              onChange={event => setDeleteConfirmation(event.target.value)}
+            />
+            <button
+              type="button"
+              className="is-danger"
+              disabled={deletePending || deleteConfirmation !== 'DELETE'}
+              onClick={() => {
+                setDeletePending(true);
+                setDeleteError('');
+                void onDeleteAccount()
+                  .catch(accountError => {
+                    setDeleteError(accountError instanceof Error ? accountError.message : String(accountError));
+                    setDeletePending(false);
+                  });
+              }}
+            >
+              {deletePending ? 'Deleting…' : 'Delete permanently'}
+            </button>
+          </div>
+          {deleteError ? <span role="alert">{deleteError}</span> : null}
+        </details>
       ) : null}
     </section>
   );

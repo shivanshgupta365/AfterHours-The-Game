@@ -11,14 +11,14 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  identity: __t.identity().primaryKey(),
+  key: __t.string().primaryKey(),
   displayName: __t.string().name("display_name"),
-  homeTileId: __t.u32().name("home_tile_id"),
-  joinedAt: __t.timestamp().name("joined_at"),
-  lastSeenAt: __t.timestamp().name("last_seen_at"),
-  lastActionAt: __t.timestamp().name("last_action_at"),
-  lastTradeAtMicros: __t.u64().name("last_trade_at_micros"),
-  canAct: __t.bool().name("can_act"),
-  online: __t.bool(),
-  actionsTaken: __t.u64().name("actions_taken"),
+  role: __t.string(),
+  premium: __t.bool(),
+  boonStat: __t.string().name("boon_stat"),
+  boonPercent: __t.i16().name("boon_percent"),
+  tradeoffStat: __t.string().name("tradeoff_stat"),
+  tradeoffPercent: __t.i16().name("tradeoff_percent"),
+  priceCents: __t.u32().name("price_cents"),
+  enabled: __t.bool(),
 });

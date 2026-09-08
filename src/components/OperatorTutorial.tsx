@@ -68,7 +68,7 @@ const TUTORIAL_STEPS: readonly TutorialStep[] = [
     eyebrow: 'Keep reserves moving',
     title: 'Use the Market or escrow',
     description:
-      'You begin with a $50 USD balance. City Market trades immediately at server-set prices, while Operator exchange lets players set their own resource terms.',
+      'You begin with 50 City Credits. City Market trades immediately at server-set prices, while Operator exchange lets players set their own resource terms.',
     points: [
       'Market buy and sell prices can rise during regional scarcity, so check the spread before committing.',
       'P2P offers lock the offered resources in SpacetimeDB escrow and settle both sides atomically.',
@@ -93,7 +93,7 @@ const TUTORIAL_STEPS: readonly TutorialStep[] = [
       'There is no separate health bar or private game over. When you play alone, you lose the shared Night Shift if Residents or Stability reaches zero on a 10-minute world tick.',
     points: [
       'Running out of Food or Power causes resident loss and drains Stability; an active blackout increases the Stability loss.',
-      'At zero Residents or zero Stability, the city begins a fresh Night Shift. Your operator, USD, reserves, buildings and long-term progress remain yours.',
+      'At zero Residents or zero Stability, the city begins a fresh Night Shift. Your operator, City Credits, reserves, buildings and long-term progress remain yours.',
     ],
     Icon: ShieldAlert,
   },

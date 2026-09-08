@@ -18,4 +18,5 @@ export default __t.row({
   createdAt: __t.timestamp().name("created_at"),
   tick: __t.u64(),
   pulse: __t.u64(),
+  sessionId: __t.u8().name("session_id"),
 });

@@ -10,6 +10,41 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const AccountDeletionAudit = __t.object("AccountDeletionAudit", {
+  id: __t.u64(),
+  subjectHash: __t.string(),
+  sessionId: __t.u8(),
+  requestedAt: __t.timestamp(),
+  disposition: __t.string(),
+});
+export type AccountDeletionAudit = __Infer<typeof AccountDeletionAudit>;
+
+export const AccountLink = __t.object("AccountLink", {
+  codeHash: __t.string(),
+  legacyIdentity: __t.identity(),
+  createdAt: __t.timestamp(),
+  expiresAt: __t.timestamp(),
+  claimedBy: __t.option(__t.identity()),
+  claimedAt: __t.option(__t.timestamp()),
+});
+export type AccountLink = __Infer<typeof AccountLink>;
+
+export const AccountPreferences = __t.object("AccountPreferences", {
+  identity: __t.identity(),
+  theme: __t.string(),
+  guideStep: __t.u8(),
+  guideCompleted: __t.bool(),
+  updatedAt: __t.timestamp(),
+});
+export type AccountPreferences = __Infer<typeof AccountPreferences>;
+
+export const ActiveCharacter = __t.object("ActiveCharacter", {
+  identity: __t.identity(),
+  characterKey: __t.string(),
+  updatedAt: __t.timestamp(),
+});
+export type ActiveCharacter = __Infer<typeof ActiveCharacter>;
+
 export const AdminAccess = __t.object("AdminAccess", {
   identity: __t.identity(),
   authorized: __t.bool(),
@@ -42,8 +77,33 @@ export const AdminAccessStatusRow = __t.object("AdminAccessStatusRow", {
 });
 export type AdminAccessStatusRow = __Infer<typeof AdminAccessStatusRow>;
 
+export const AdminAnalytics = __t.object("AdminAnalytics", {});
+export type AdminAnalytics = __Infer<typeof AdminAnalytics>;
+
+export const AdminChatModerationQueue = __t.object("AdminChatModerationQueue", {});
+export type AdminChatModerationQueue = __Infer<typeof AdminChatModerationQueue>;
+
 export const AdminEventLog = __t.object("AdminEventLog", {});
 export type AdminEventLog = __Infer<typeof AdminEventLog>;
+
+export const AdminOperatorRoster = __t.object("AdminOperatorRoster", {});
+export type AdminOperatorRoster = __Infer<typeof AdminOperatorRoster>;
+
+export const AdminOperatorRosterRow = __t.object("AdminOperatorRosterRow", {
+  identity: __t.identity(),
+  displayName: __t.string(),
+  role: __t.string(),
+  online: __t.bool(),
+  lastSeenAt: __t.timestamp(),
+  credits: __t.u32(),
+  legacy: __t.u32(),
+  reputation: __t.i32(),
+  heat: __t.u32(),
+  protectionUntil: __t.timestamp(),
+  accessState: __t.string(),
+  kickedUntil: __t.option(__t.timestamp()),
+});
+export type AdminOperatorRosterRow = __Infer<typeof AdminOperatorRosterRow>;
 
 export const AdminPlayerAccess = __t.object("AdminPlayerAccess", {});
 export type AdminPlayerAccess = __Infer<typeof AdminPlayerAccess>;
@@ -58,6 +118,37 @@ export const AdminPlayerAccessRow = __t.object("AdminPlayerAccessRow", {
 });
 export type AdminPlayerAccessRow = __Infer<typeof AdminPlayerAccessRow>;
 
+export const AdminPolicy = __t.object("AdminPolicy", {
+  id: __t.u8(),
+  primaryEmailHash: __t.string(),
+  secondaryEmailHash: __t.string(),
+  passwordSalt: __t.string(),
+  passwordVerifier: __t.string(),
+  configuredAt: __t.timestamp(),
+  configuredBy: __t.identity(),
+});
+export type AdminPolicy = __Infer<typeof AdminPolicy>;
+
+export const AnalyticsEvent = __t.object("AnalyticsEvent", {
+  id: __t.u64(),
+  name: __t.string(),
+  actorHash: __t.string(),
+  sessionId: __t.u8(),
+  surface: __t.string(),
+  value: __t.i64(),
+  createdAt: __t.timestamp(),
+});
+export type AnalyticsEvent = __Infer<typeof AnalyticsEvent>;
+
+export const AuthPolicy = __t.object("AuthPolicy", {
+  id: __t.u8(),
+  issuer: __t.string(),
+  audience: __t.string(),
+  configuredAt: __t.timestamp(),
+  configuredBy: __t.identity(),
+});
+export type AuthPolicy = __Infer<typeof AuthPolicy>;
+
 export const BlackoutContribution = __t.object("BlackoutContribution", {
   id: __t.u64(),
   blackoutSequence: __t.u64(),
@@ -65,6 +156,7 @@ export const BlackoutContribution = __t.object("BlackoutContribution", {
   resource: __t.string(),
   amount: __t.u32(),
   createdAt: __t.timestamp(),
+  sessionId: __t.u8(),
 });
 export type BlackoutContribution = __Infer<typeof BlackoutContribution>;
 
@@ -79,6 +171,156 @@ export const Building = __t.object("Building", {
   updatedAt: __t.timestamp(),
 });
 export type Building = __Infer<typeof Building>;
+
+export const CharacterDefinition = __t.object("CharacterDefinition", {
+  key: __t.string(),
+  displayName: __t.string(),
+  role: __t.string(),
+  premium: __t.bool(),
+  boonStat: __t.string(),
+  boonPercent: __t.i16(),
+  tradeoffStat: __t.string(),
+  tradeoffPercent: __t.i16(),
+  priceCents: __t.u32(),
+  enabled: __t.bool(),
+});
+export type CharacterDefinition = __Infer<typeof CharacterDefinition>;
+
+export const ChatMaintenanceSchedule = __t.object("ChatMaintenanceSchedule", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type ChatMaintenanceSchedule = __Infer<typeof ChatMaintenanceSchedule>;
+
+export const ChatMessage = __t.object("ChatMessage", {
+  id: __t.u64(),
+  authorSlug: __t.string(),
+  displayName: __t.string(),
+  content: __t.string(),
+  sessionId: __t.u8(),
+  createdAt: __t.timestamp(),
+});
+export type ChatMessage = __Infer<typeof ChatMessage>;
+
+export const ChatMessageOwner = __t.object("ChatMessageOwner", {
+  messageId: __t.u64(),
+  ownerIdentity: __t.identity(),
+});
+export type ChatMessageOwner = __Infer<typeof ChatMessageOwner>;
+
+export const ChatModerationQueue = __t.object("ChatModerationQueue", {
+  id: __t.u64(),
+  authorIdentity: __t.identity(),
+  authorSlug: __t.string(),
+  content: __t.string(),
+  reason: __t.string(),
+  status: __t.string(),
+  sessionId: __t.u8(),
+  createdAt: __t.timestamp(),
+  reviewedAt: __t.option(__t.timestamp()),
+  reviewedBy: __t.option(__t.identity()),
+});
+export type ChatModerationQueue = __Infer<typeof ChatModerationQueue>;
+
+export const ChatMute = __t.object("ChatMute", {
+  muteKey: __t.string(),
+  ownerIdentity: __t.identity(),
+  mutedSlug: __t.string(),
+  createdAt: __t.timestamp(),
+});
+export type ChatMute = __Infer<typeof ChatMute>;
+
+export const ChatRateState = __t.object("ChatRateState", {
+  identity: __t.identity(),
+  windowStartedAt: __t.timestamp(),
+  messageCount: __t.u8(),
+});
+export type ChatRateState = __Infer<typeof ChatRateState>;
+
+export const ChatReport = __t.object("ChatReport", {
+  id: __t.u64(),
+  messageId: __t.u64(),
+  reporterIdentity: __t.identity(),
+  reason: __t.string(),
+  createdAt: __t.timestamp(),
+});
+export type ChatReport = __Infer<typeof ChatReport>;
+
+export const CommerceProduct = __t.object("CommerceProduct", {
+  key: __t.string(),
+  displayName: __t.string(),
+  priceCents: __t.u32(),
+  currency: __t.string(),
+  providerProductId: __t.string(),
+  characterKey: __t.option(__t.string()),
+  bundleKeys: __t.string(),
+  enabled: __t.bool(),
+});
+export type CommerceProduct = __Infer<typeof CommerceProduct>;
+
+export const DailyMetric = __t.object("DailyMetric", {
+  key: __t.string(),
+  day: __t.u64(),
+  metric: __t.string(),
+  sessionId: __t.u8(),
+  count: __t.u64(),
+  value: __t.i64(),
+  updatedAt: __t.timestamp(),
+});
+export type DailyMetric = __Infer<typeof DailyMetric>;
+
+export const GameSession = __t.object("GameSession", {
+  id: __t.u8(),
+  label: __t.string(),
+  capacity: __t.u8(),
+  status: __t.string(),
+  createdAt: __t.timestamp(),
+  updatedAt: __t.timestamp(),
+});
+export type GameSession = __Infer<typeof GameSession>;
+
+export const HintRefillSchedule = __t.object("HintRefillSchedule", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  hintUseId: __t.u64(),
+  playerIdentity: __t.identity(),
+});
+export type HintRefillSchedule = __Infer<typeof HintRefillSchedule>;
+
+export const HintState = __t.object("HintState", {
+  identity: __t.identity(),
+  charges: __t.u8(),
+  nextRefillAt: __t.option(__t.timestamp()),
+  updatedAt: __t.timestamp(),
+});
+export type HintState = __Infer<typeof HintState>;
+
+export const HintStatusRow = __t.object("HintStatusRow", {
+  identity: __t.identity(),
+  charges: __t.u8(),
+  nextRefillAt: __t.option(__t.timestamp()),
+  lastHintKey: __t.string(),
+  lastHintContext: __t.string(),
+});
+export type HintStatusRow = __Infer<typeof HintStatusRow>;
+
+export const HintUse = __t.object("HintUse", {
+  id: __t.u64(),
+  playerIdentity: __t.identity(),
+  context: __t.string(),
+  hintKey: __t.string(),
+  usedAt: __t.timestamp(),
+  refilledAt: __t.option(__t.timestamp()),
+});
+export type HintUse = __Infer<typeof HintUse>;
+
+export const IntegrationSecret = __t.object("IntegrationSecret", {
+  key: __t.string(),
+  secretHash: __t.string(),
+  updatedAt: __t.timestamp(),
+  updatedBy: __t.identity(),
+});
+export type IntegrationSecret = __Infer<typeof IntegrationSecret>;
 
 export const Inventory = __t.object("Inventory", {
   identity: __t.identity(),
@@ -101,11 +343,96 @@ export const MarketPrice = __t.object("MarketPrice", {
 });
 export type MarketPrice = __Infer<typeof MarketPrice>;
 
+export const ModuleConfig = __t.object("ModuleConfig", {
+  id: __t.u8(),
+  ownerIdentity: __t.identity(),
+  initializedAt: __t.timestamp(),
+});
+export type ModuleConfig = __Infer<typeof ModuleConfig>;
+
+export const MyAccountLinks = __t.object("MyAccountLinks", {});
+export type MyAccountLinks = __Infer<typeof MyAccountLinks>;
+
+export const MyAccountPreferences = __t.object("MyAccountPreferences", {});
+export type MyAccountPreferences = __Infer<typeof MyAccountPreferences>;
+
+export const MyActiveCharacter = __t.object("MyActiveCharacter", {});
+export type MyActiveCharacter = __Infer<typeof MyActiveCharacter>;
+
 export const MyAdminAccess = __t.object("MyAdminAccess", {});
 export type MyAdminAccess = __Infer<typeof MyAdminAccess>;
 
+export const MyCharacters = __t.object("MyCharacters", {});
+export type MyCharacters = __Infer<typeof MyCharacters>;
+
+export const MyChatFeed = __t.object("MyChatFeed", {});
+export type MyChatFeed = __Infer<typeof MyChatFeed>;
+
+export const MyChatMutes = __t.object("MyChatMutes", {});
+export type MyChatMutes = __Infer<typeof MyChatMutes>;
+
+export const MyEntitlements = __t.object("MyEntitlements", {});
+export type MyEntitlements = __Infer<typeof MyEntitlements>;
+
+export const MyHintStatus = __t.object("MyHintStatus", {});
+export type MyHintStatus = __Infer<typeof MyHintStatus>;
+
+export const MyInventory = __t.object("MyInventory", {});
+export type MyInventory = __Infer<typeof MyInventory>;
+
+export const MyPaymentAttempts = __t.object("MyPaymentAttempts", {});
+export type MyPaymentAttempts = __Infer<typeof MyPaymentAttempts>;
+
 export const MyPlayerAccessStatus = __t.object("MyPlayerAccessStatus", {});
 export type MyPlayerAccessStatus = __Infer<typeof MyPlayerAccessStatus>;
+
+export const MyPlayerCheckpoint = __t.object("MyPlayerCheckpoint", {});
+export type MyPlayerCheckpoint = __Infer<typeof MyPlayerCheckpoint>;
+
+export const MyPlayerEconomy = __t.object("MyPlayerEconomy", {});
+export type MyPlayerEconomy = __Infer<typeof MyPlayerEconomy>;
+
+export const MyPublicOperatorProfile = __t.object("MyPublicOperatorProfile", {});
+export type MyPublicOperatorProfile = __Infer<typeof MyPublicOperatorProfile>;
+
+export const MyQrClaims = __t.object("MyQrClaims", {});
+export type MyQrClaims = __Infer<typeof MyQrClaims>;
+
+export const MyReturnSummary = __t.object("MyReturnSummary", {});
+export type MyReturnSummary = __Infer<typeof MyReturnSummary>;
+
+export const MySessionBlackout = __t.object("MySessionBlackout", {});
+export type MySessionBlackout = __Infer<typeof MySessionBlackout>;
+
+export const MySessionBlackoutContributions = __t.object("MySessionBlackoutContributions", {});
+export type MySessionBlackoutContributions = __Infer<typeof MySessionBlackoutContributions>;
+
+export const MySessionBuildings = __t.object("MySessionBuildings", {});
+export type MySessionBuildings = __Infer<typeof MySessionBuildings>;
+
+export const MySessionInvites = __t.object("MySessionInvites", {});
+export type MySessionInvites = __Infer<typeof MySessionInvites>;
+
+export const MySessionOperatorProfiles = __t.object("MySessionOperatorProfiles", {});
+export type MySessionOperatorProfiles = __Infer<typeof MySessionOperatorProfiles>;
+
+export const MySessionPlayerLocations = __t.object("MySessionPlayerLocations", {});
+export type MySessionPlayerLocations = __Infer<typeof MySessionPlayerLocations>;
+
+export const MySessionPlayers = __t.object("MySessionPlayers", {});
+export type MySessionPlayers = __Infer<typeof MySessionPlayers>;
+
+export const MySessionStatus = __t.object("MySessionStatus", {});
+export type MySessionStatus = __Infer<typeof MySessionStatus>;
+
+export const MySessionTiles = __t.object("MySessionTiles", {});
+export type MySessionTiles = __Infer<typeof MySessionTiles>;
+
+export const MySessionTradeOffers = __t.object("MySessionTradeOffers", {});
+export type MySessionTradeOffers = __Infer<typeof MySessionTradeOffers>;
+
+export const MySessionWorld = __t.object("MySessionWorld", {});
+export type MySessionWorld = __Infer<typeof MySessionWorld>;
 
 export const OperatorProfile = __t.object("OperatorProfile", {
   identity: __t.identity(),
@@ -115,6 +442,45 @@ export const OperatorProfile = __t.object("OperatorProfile", {
   updatedAt: __t.timestamp(),
 });
 export type OperatorProfile = __Infer<typeof OperatorProfile>;
+
+export const OperatorPublicProfileOwner = __t.object("OperatorPublicProfileOwner", {
+  identity: __t.identity(),
+  slug: __t.string(),
+});
+export type OperatorPublicProfileOwner = __Infer<typeof OperatorPublicProfileOwner>;
+
+export const OwnedCharacter = __t.object("OwnedCharacter", {
+  ownershipKey: __t.string(),
+  ownerIdentity: __t.identity(),
+  characterKey: __t.string(),
+  source: __t.string(),
+  grantedAt: __t.timestamp(),
+  revokedAt: __t.option(__t.timestamp()),
+});
+export type OwnedCharacter = __Infer<typeof OwnedCharacter>;
+
+export const PaymentAttempt = __t.object("PaymentAttempt", {
+  checkoutId: __t.string(),
+  ownerIdentity: __t.identity(),
+  productKey: __t.string(),
+  amountCents: __t.u32(),
+  currency: __t.string(),
+  providerProductId: __t.string(),
+  status: __t.string(),
+  createdAt: __t.timestamp(),
+  updatedAt: __t.timestamp(),
+});
+export type PaymentAttempt = __Infer<typeof PaymentAttempt>;
+
+export const PaymentReceipt = __t.object("PaymentReceipt", {
+  receiptId: __t.string(),
+  checkoutId: __t.string(),
+  eventType: __t.string(),
+  payloadDigest: __t.string(),
+  processedAt: __t.timestamp(),
+  processedBy: __t.identity(),
+});
+export type PaymentReceipt = __Infer<typeof PaymentReceipt>;
 
 export const Player = __t.object("Player", {
   identity: __t.identity(),
@@ -127,6 +493,7 @@ export const Player = __t.object("Player", {
   canAct: __t.bool(),
   online: __t.bool(),
   actionsTaken: __t.u64(),
+  sessionId: __t.u8(),
 });
 export type Player = __Infer<typeof Player>;
 
@@ -171,6 +538,16 @@ export const PlayerEconomy = __t.object("PlayerEconomy", {
 });
 export type PlayerEconomy = __Infer<typeof PlayerEconomy>;
 
+export const PlayerEntitlement = __t.object("PlayerEntitlement", {
+  entitlementKey: __t.string(),
+  ownerIdentity: __t.identity(),
+  productKey: __t.string(),
+  sourceReceiptId: __t.string(),
+  grantedAt: __t.timestamp(),
+  revokedAt: __t.option(__t.timestamp()),
+});
+export type PlayerEntitlement = __Infer<typeof PlayerEntitlement>;
+
 export const PlayerKickExpirySchedule = __t.object("PlayerKickExpirySchedule", {
   id: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -187,12 +564,67 @@ export const PlayerLocation = __t.object("PlayerLocation", {
 });
 export type PlayerLocation = __Infer<typeof PlayerLocation>;
 
+export const PreferredSession = __t.object("PreferredSession", {
+  identity: __t.identity(),
+  sessionId: __t.u8(),
+  status: __t.string(),
+  source: __t.string(),
+  queueRequestedAt: __t.option(__t.timestamp()),
+  updatedAt: __t.timestamp(),
+});
+export type PreferredSession = __Infer<typeof PreferredSession>;
+
 export const Presence = __t.object("Presence", {
   connectionId: __t.connectionId(),
   playerIdentity: __t.identity(),
   connectedAt: __t.timestamp(),
+  sessionId: __t.u8(),
 });
 export type Presence = __Infer<typeof Presence>;
+
+export const PublicLeaderboard = __t.object("PublicLeaderboard", {});
+export type PublicLeaderboard = __Infer<typeof PublicLeaderboard>;
+
+export const PublicLeaderboardRow = __t.object("PublicLeaderboardRow", {
+  slug: __t.string(),
+  displayName: __t.string(),
+  characterKey: __t.string(),
+  legacy: __t.u32(),
+  reputation: __t.i32(),
+  sessionId: __t.u8(),
+});
+export type PublicLeaderboardRow = __Infer<typeof PublicLeaderboardRow>;
+
+export const PublicOperatorProfile = __t.object("PublicOperatorProfile", {
+  slug: __t.string(),
+  displayName: __t.string(),
+  role: __t.string(),
+  characterKey: __t.string(),
+  crest: __t.string(),
+  sessionId: __t.u8(),
+  legacy: __t.u32(),
+  updatedAt: __t.timestamp(),
+});
+export type PublicOperatorProfile = __Infer<typeof PublicOperatorProfile>;
+
+export const QrClaim = __t.object("QrClaim", {
+  tokenHash: __t.string(),
+  issuedBy: __t.identity(),
+  characterKey: __t.string(),
+  createdAt: __t.timestamp(),
+  expiresAt: __t.timestamp(),
+  claimedBy: __t.option(__t.identity()),
+  claimedAt: __t.option(__t.timestamp()),
+  revoked: __t.bool(),
+});
+export type QrClaim = __Infer<typeof QrClaim>;
+
+export const QrIssueRate = __t.object("QrIssueRate", {
+  identity: __t.identity(),
+  windowStartedAt: __t.timestamp(),
+  issueCount: __t.u8(),
+});
+export type QrIssueRate = __Infer<typeof QrIssueRate>;
 
 export const RegionalBlackout = __t.object("RegionalBlackout", {
   id: __t.u8(),
@@ -210,6 +642,7 @@ export const RegionalBlackout = __t.object("RegionalBlackout", {
   restoredAt: __t.option(__t.timestamp()),
   restoredBy: __t.option(__t.identity()),
   resolution: __t.string(),
+  sessionId: __t.u8(),
 });
 export type RegionalBlackout = __Infer<typeof RegionalBlackout>;
 
@@ -217,6 +650,7 @@ export const RegionalBlackoutExpirySchedule = __t.object("RegionalBlackoutExpiry
   id: __t.u64(),
   scheduledAt: __t.scheduleAt(),
   blackoutSequence: __t.u64(),
+  sessionId: __t.u8(),
 });
 export type RegionalBlackoutExpirySchedule = __Infer<typeof RegionalBlackoutExpirySchedule>;
 
@@ -235,6 +669,38 @@ export const ReturnSummary = __t.object("ReturnSummary", {
   acknowledged: __t.bool(),
 });
 export type ReturnSummary = __Infer<typeof ReturnSummary>;
+
+export const SessionInvite = __t.object("SessionInvite", {
+  codeHash: __t.string(),
+  sessionId: __t.u8(),
+  createdBy: __t.identity(),
+  createdAt: __t.timestamp(),
+  expiresAt: __t.timestamp(),
+  maxUses: __t.u8(),
+  useCount: __t.u8(),
+  revoked: __t.bool(),
+});
+export type SessionInvite = __Infer<typeof SessionInvite>;
+
+export const SessionPresence = __t.object("SessionPresence", {
+  connectionId: __t.connectionId(),
+  playerIdentity: __t.identity(),
+  sessionId: __t.u8(),
+  connectedAt: __t.timestamp(),
+});
+export type SessionPresence = __Infer<typeof SessionPresence>;
+
+export const SessionStatusRow = __t.object("SessionStatusRow", {
+  id: __t.u8(),
+  label: __t.string(),
+  capacity: __t.u8(),
+  onlineCount: __t.u8(),
+  status: __t.string(),
+  preferred: __t.bool(),
+  admissionStatus: __t.string(),
+  admissionUpdatedAt: __t.option(__t.timestamp()),
+});
+export type SessionStatusRow = __Infer<typeof SessionStatusRow>;
 
 export const Tile = __t.object("Tile", {
   id: __t.u32(),
@@ -260,8 +726,17 @@ export const TradeOffer = __t.object("TradeOffer", {
   expiresAtMicros: __t.u64(),
   acceptedBy: __t.option(__t.identity()),
   acceptedAt: __t.option(__t.timestamp()),
+  sessionId: __t.u8(),
 });
 export type TradeOffer = __Infer<typeof TradeOffer>;
+
+export const VerifiedAccount = __t.object("VerifiedAccount", {
+  identity: __t.identity(),
+  issuer: __t.string(),
+  emailHash: __t.string(),
+  lastVerifiedAt: __t.timestamp(),
+});
+export type VerifiedAccount = __Infer<typeof VerifiedAccount>;
 
 export const World = __t.object("World", {
   id: __t.u8(),
@@ -296,6 +771,7 @@ export const WorldEvent = __t.object("WorldEvent", {
   createdAt: __t.timestamp(),
   tick: __t.u64(),
   pulse: __t.u64(),
+  sessionId: __t.u8(),
 });
 export type WorldEvent = __Infer<typeof WorldEvent>;
 

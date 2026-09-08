@@ -1,6 +1,10 @@
 export const GAME_CONFIG = {
   worldId: 1,
   maxPlayers: 10,
+  sessions: {
+    count: 5,
+    capacity: 10,
+  },
   maxResourceAmount: 10_000,
   maxCredits: 1_000_000,
   maxEventRows: 50n,
@@ -31,6 +35,16 @@ export const GAME_CONFIG = {
   },
   starterSpecialties: ["tech", "energy", "supply"] as const,
   starterCredits: 50,
+  hints: {
+    maxCharges: 3,
+    refillMicros: 3_600_000_000n,
+  },
+  chat: {
+    maxLength: 280,
+    maxMessagesPerWindow: 5,
+    rateWindowMicros: 30_000_000n,
+    retentionMicros: 604_800_000_000n,
+  },
   market: {
     maxTransactionAmount: 20,
     scarcityMultiplierPercent: 160,

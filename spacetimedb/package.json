@@ -2,7 +2,7 @@
   "name": "afterhours-the-game-spacetimedb",
   "private": true,
   "version": "1.0.0",
-  "description": "Authoritative SpacetimeDB module for AfterHours - The Game.",
+  "description": "Authoritative SpacetimeDB module for AFTERHOURS V2.",
   "scripts": {
     "build": "spacetime build",
     "publish": "spacetime publish"
@@ -15,6 +15,7 @@
   "author": "Shivansh Gupta",
   "license": "Apache-2.0",
   "dependencies": {
+    "@noble/hashes": "2.4.0",
     "spacetimedb": "2.10.*"
   },
   "devDependencies": {

@@ -9,11 +9,7 @@ import {
 import { ArrowLeft, LockKeyhole, ShieldAlert, UserMinus } from 'lucide-react';
 import { useReducer, useSpacetimeDB, useTable } from 'spacetimedb/react';
 import { reducers, tables } from './module_bindings';
-import type {
-  OperatorProfile,
-  PlayerEconomy,
-  WorldEvent,
-} from './module_bindings/types';
+import type { WorldEvent } from './module_bindings/types';
 import {
   EventFeed,
   OperatorRoster,
@@ -21,6 +17,7 @@ import {
   type WorldEventKind,
   type WorldEventView,
 } from './components';
+import { AdminAnalyticsPreview, type AdminMetricView } from './routes';
 
 function titleCase(value: string) {
   return value
@@ -101,16 +98,11 @@ function eventView(event: WorldEvent, now: number): WorldEventView {
   };
 }
 
-export default function AdminPage() {
+export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMetricView[] }) {
   const connection = useSpacetimeDB();
-  const [players, playersReady] = useTable(tables.player);
+  const [players, playersReady] = useTable(tables.adminOperatorRoster);
   const [adminEvents, eventsReady] = useTable(tables.adminEventLog);
   const [adminAccessRows, accessReady] = useTable(tables.myAdminAccess);
-  const [operatorProfiles, profilesReady] = useTable(tables.operatorProfile);
-  const [playerEconomies, economiesReady] = useTable(tables.playerEconomy);
-  const [adminPlayerAccess, playerAccessReady] = useTable(
-    tables.adminPlayerAccess,
-  );
   const unlockAdmin = useReducer(reducers.unlockAdmin);
   const lockAdmin = useReducer(reducers.lockAdmin);
   const kickPlayer = useReducer(reducers.kickPlayer);
@@ -175,29 +167,6 @@ export default function AdminPage() {
     row => row.identity.toHexString() === identityHex,
   ) ?? adminAccessRows[0];
   const authorized = Boolean(adminAccess?.authorized);
-  const profileByIdentity = useMemo(() => {
-    const result = new Map<string, OperatorProfile>();
-    for (const profile of operatorProfiles) {
-      result.set(profile.identity.toHexString(), profile);
-    }
-    return result;
-  }, [operatorProfiles]);
-
-  const economyByIdentity = useMemo(() => {
-    const result = new Map<string, PlayerEconomy>();
-    for (const economy of playerEconomies) {
-      result.set(economy.identity.toHexString(), economy);
-    }
-    return result;
-  }, [playerEconomies]);
-
-  const accessByIdentity = useMemo(() => {
-    const result = new Map(
-      adminPlayerAccess.map(row => [row.identity.toHexString(), row]),
-    );
-    return result;
-  }, [adminPlayerAccess]);
-
   const operators = useMemo<OperatorPresenceView[]>(
     () =>
       [...players]
@@ -207,39 +176,35 @@ export default function AdminPage() {
         })
         .map(player => {
           const key = player.identity.toHexString();
-          const profile = profileByIdentity.get(key);
-          const economy = economyByIdentity.get(key);
-          const playerAccess = accessByIdentity.get(key);
-          const protectionEnds =
-            economy?.newPlayerProtectionUntil.toDate().getTime() ?? 0;
+          const protectionEnds = player.protectionUntil.toDate().getTime();
           return {
             id: key,
             displayName: player.displayName,
-            role: titleCase(profile?.role ?? 'gridkeeper'),
+            role: titleCase(player.role),
             online: player.online,
             isSelf: key === identityHex,
             lastSeenLabel: relativeTime(player.lastSeenAt.toDate(), now),
-            credits: economy?.credits ?? 0,
-            legacy: economy?.legacy ?? 0,
-            reputation: economy?.reputation ?? 0,
-            heat: economy?.heat ?? 0,
+            credits: player.credits,
+            legacy: player.legacy,
+            reputation: player.reputation,
+            heat: player.heat,
             protectionLabel:
               protectionEnds > now
                 ? `${Math.ceil((protectionEnds - now) / 1_000)}s protection`
                 : undefined,
             accessState:
-              playerAccess?.state === 'left' || playerAccess?.state === 'kicked'
-                ? playerAccess.state
+              player.accessState === 'left' || player.accessState === 'kicked'
+                ? player.accessState
                 : 'active',
             accessDetail:
-              playerAccess?.state === 'kicked'
-                ? playerAccess.kickedUntil
-                  ? kickRemainingLabel(playerAccess.kickedUntil.toDate(), now)
+              player.accessState === 'kicked'
+                ? player.kickedUntil
+                  ? kickRemainingLabel(player.kickedUntil.toDate(), now)
                   : 're-entry locked'
                 : undefined,
           };
         }),
-    [accessByIdentity, economyByIdentity, identityHex, now, players, profileByIdentity],
+    [identityHex, now, players],
   );
 
   const events = useMemo(
@@ -253,10 +218,7 @@ export default function AdminPage() {
   const subscriptionsReady =
     accessReady &&
     playersReady &&
-    eventsReady &&
-    profilesReady &&
-    economiesReady &&
-    playerAccessReady;
+    eventsReady;
   const statusLabel = connection.connectionError
     ? `Connection error: ${connection.connectionError.message}`
     : authorized && connection.isActive && subscriptionsReady
@@ -404,6 +366,7 @@ export default function AdminPage() {
                 {kickError}
               </p>
             ) : null}
+            <AdminAnalyticsPreview metrics={metrics} />
             <div className="ah-admin-grid ah-game-drawer-content">
               <OperatorRoster
                 operators={operators}
@@ -436,7 +399,7 @@ export default function AdminPage() {
                   <h2 id="kick-player-title">Kick {kickCandidate.displayName}?</h2>
                   <span id="kick-player-description">
                     This immediately releases their live slot and blocks re-entry
-                    for 15 minutes. Their operator, USD, reserves, buildings and
+                    for 15 minutes. Their operator, City Credits, reserves, buildings and
                     long-term progress will not be deleted.
                   </span>
                   {kickError ? <strong role="alert">{kickError}</strong> : null}

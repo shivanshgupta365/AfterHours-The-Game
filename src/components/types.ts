@@ -25,6 +25,9 @@ export interface HudMetric {
   value: string;
   detail?: string;
   tone?: Tone;
+  /** Optional normalized value for the compact HUD bar. */
+  progress?: number;
+  progressLabel?: string;
 }
 
 export type WorldCondition = 'stable' | 'strained' | 'critical' | 'blackout';

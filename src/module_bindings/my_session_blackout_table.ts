@@ -26,4 +26,5 @@ export default __t.row({
   restoredAt: __t.option(__t.timestamp()).name("restored_at"),
   restoredBy: __t.option(__t.identity()).name("restored_by"),
   resolution: __t.string(),
+  sessionId: __t.u8().name("session_id"),
 });

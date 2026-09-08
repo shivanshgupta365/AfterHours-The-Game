@@ -48,7 +48,7 @@ export function ExitPanel({
         <span>
           {reason === 'kicked'
             ? `${displayName || 'Your operator'} is offline and no longer occupies a live player slot. Your saved progress was not deleted.`
-            : `${displayName || 'Your operator'} is offline and the player slot has been released. Your USD, reserves, buildings and long-term progress remain saved.`}
+            : `${displayName || 'Your operator'} is offline and the player slot has been released. Your City Credits, reserves, buildings and long-term progress remain saved.`}
         </span>
         {reason === 'kicked' ? (
           <strong className="ah-exit-countdown" role="status">

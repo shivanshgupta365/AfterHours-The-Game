@@ -11,9 +11,16 @@ coverage/
 spacetime.local.json
 
 .codex-backups/
+.cursor/
 .playwright-cli/
 output/
 qa/**/*.png
+videos/
 
-# This file contains a deployer's private admin credential.
+# Deployer-only credentials/configuration.
 spacetimedb/src/admin_config.ts
+
+# Preserved separately in the V1 archive; superseded by the unified V2 app.
+/script.js
+/styles.css
+supabase/.temp/
