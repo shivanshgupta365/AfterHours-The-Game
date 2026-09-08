@@ -1,24 +1,30 @@
-# Living Night City design QA
+# AFTERHOURS V2 design QA
 
-Reviewed on 2026-09-05 against the approved `afterhours-living-night-city-final.html` direction and the live React/Three.js implementation.
+Final visual pass: 2026-09-09. The imported floating-city landing and interactive QR poster remain the visual source of truth. Product work on those pages was limited to responsive fit, accessible target sizing, and the signed role/account handoff.
 
-## Evidence
+## Reviewed evidence
 
-- `qa/design-comparison.png`: approved visual and built experience at the same desktop viewport
-- `qa/implementation-1440.png`: live desktop tactical view
-- `qa/tablet-768.png`: tablet breakpoint
-- `qa/mobile-390.png`: mobile breakpoint
-- `qa/mobile-street-390.png`: third-person Street mode and touch controls
+- Desktop reference comparison: `qa/design-comparison.png` combines the approved 1440×900 composition with the built game. The objective, city-first hierarchy, district inspector, restrained night palette, and identity/status header remain aligned with the supplied references.
+- Landing: `qa/v2-landing-1440.png`, `qa/v2-landing-390.png`, and local 320×568 browser capture. The floating city, role story, and campaign form were preserved. No page-level horizontal overflow was measured at 320 or 390.
+- Poster and QR: `qa/v2-poster-390.png`, `qa/v2-poster-qr-390.png`, and local 320×568 captures. The QR studio occupies exactly the mobile viewport, keeps a 278×278 scannable QR at 320px, and exposes 44px controls without changing the poster composition.
+- Game HUD: a temporary data fixture rendered the production `CityHeader`, `FirstShiftObjective`, `RadialCityMap`, `MobilePrimaryAction`, `DistrictSummary`, `CommandDeck`, and `HintControl`, then was removed. Captures at 390×844 and 320×568 are stored locally as `qa/v2-game-hud-390.png` and `qa/v2-game-hud-320.png`.
 
-## Review
+## Mobile acceptance
 
-- Visual system: preserves the wet graphite night-city palette, ivory civic typography, restrained system colors, raised 19-district diorama, utility paths, rain, and warm operational accents.
-- Hierarchy: the shared city is the dominant surface; objective, selected district, and one primary civic action remain spatially distinct.
-- Gameplay clarity: Tactical and Street inspection modes are explicit, the `E` affordance stays visible, and reducer-backed actions remain separate from local view movement.
-- Personalization: callsign, role, suit signal, and crest are edited with native controls and reflected in the profile, operator, and home beacon.
-- Responsive behavior: desktop, tablet, and 390-pixel mobile layouts show no blocking overlays; all 19 districts remain in frame, the crisis action stays above the fold, and mobile controls occupy dedicated safe areas around the street character.
-- Runtime quality: tactical selection, local Street movement, Shelter construction, profile persistence, WebGL fallback, and console cleanliness were exercised in the real browser.
+| Gate | Result |
+| --- | --- |
+| 320px and 390px horizontal overflow | Pass: document width equals viewport width on all public routes and the production-component HUD fixture. |
+| Touch targets | Pass: visible links, buttons, inputs, map districts, zoom controls, and drawer controls measured at least 44px in the tested mobile states. The landing honeypot is intentionally non-visible and excluded. |
+| Game map usefulness | Pass: the radial city uses a centered, crop-safe mobile scale with bounded horizontal pan. District hit regions measure above 44px and labels remain separated. |
+| Header identity | Pass: full AFTERHOURS wordmark, account callsign, active character, home sector, five metrics, and proportional bars fit at 320px. |
+| Objective and district hierarchy | Pass: the objective becomes a full-width anchored sheet before the map; the primary action and selected-district sheet follow without covering the playfield. Objective copy is no longer line-clamped. |
+| Zoom and gestures | Pass in component/source QA: visible Zoom Out, Zoom In, Fit, and Inspect controls; bounded pinch/pan; double-tap/double-click reset; page-scroll separation. Physical-device gesture QA remains a release check. |
+| Reduced motion and themes | Pass in source and public-route browser QA. Authenticated account persistence is wired; signed-in cross-device proof awaits deploy-time Supabase configuration. |
 
-No unresolved P0 or P1 design issues remain in the vertical slice.
+## Residual release checks
 
-final result: passed
+- Run the same game states with a verified staging account, including the profile editor, every operations drawer, light mode, reduced motion, and real touch gestures.
+- Re-run the 50-client room soak and cross-room isolation suite against staging.
+- Compare a fresh authenticated 1440×900 game capture after staging is credentialed; the current combined comparison remains the approved pre-authenticated baseline.
+
+No generic redesign or replacement hero was introduced during this pass.

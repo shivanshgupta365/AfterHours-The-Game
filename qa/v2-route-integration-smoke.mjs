@@ -24,6 +24,11 @@ const productRuntime = read('src/ProductRuntime.tsx');
 const runtime = `${main}\n${productRuntime}`;
 const game = read('src/App.tsx');
 const supabase = read('src/lib/supabase.ts');
+const indexHtml = read('index.html');
+const clientCss = walk(resolve(root, 'src'))
+  .filter(path => extname(path) === '.css')
+  .map(path => readFileSync(path, 'utf8'))
+  .join('\n');
 const serverFiles = [
   ...walk(resolve(root, 'api')),
   ...walk(resolve(root, 'src/api')),
@@ -74,6 +79,18 @@ check(
   'ROUTER-MOUNT',
   /<UnifiedAppRouter\b/.test(runtime) && /<ProductRuntime\b/.test(main),
   'The unified SPA router is mounted through the application entrypoint.',
+);
+check(
+  'MOBILE-ROOT-WIDTH',
+  /body\s*(?:,\s*#root\s*)?\{[^}]*margin\s*:\s*0(?:px)?\b/is.test(clientCss) ||
+    /(?:html|body)[^{]*\{[^}]*margin\s*:\s*0(?:px)?\b/is.test(clientCss),
+  'Global browser body margins are reset so a 320px route cannot become 328px wide.',
+);
+check(
+  'BRAND-FAVICON',
+  /<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']\/brand\/[^"']+\.svg["']/i.test(indexHtml) &&
+    existsSync(resolve(root, 'public/brand/afterhours-mark.svg')),
+  'The improved brand mark is declared as the browser favicon.',
 );
 check(
   'AUTH-FORM-WIRED',

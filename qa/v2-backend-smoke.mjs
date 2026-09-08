@@ -26,6 +26,8 @@ const worldPulse = functionBlock('export const worldPulse');
 const blackoutExpiry = functionBlock('export const expireRegionalBlackoutOnSchedule');
 const paymentReceipt = functionBlock('export const applyPaymentReceipt');
 const accountDeletion = functionBlock('export const requestAccountDeletion');
+const kickPlayer = functionBlock('export const kickPlayer');
+const updatePreferences = functionBlock('export const updateAccountPreferences');
 const characterSeedsStart = server.indexOf('const characterSeeds');
 const characterSeedsEnd = server.indexOf('const freeCharacterKeys', characterSeedsStart);
 const characterSeedBlock = characterSeedsStart < 0
@@ -42,6 +44,20 @@ check(
   'ROOM-TILE-IDENTIFIERS',
   /sessionId\s*===\s*1\s*\?\s*baseId\s*:\s*\(sessionId\s*-\s*1\)\s*\*\s*100\s*\+\s*baseId/.test(server),
   'Room one retains tile ids 1-19 while rooms two-five use the required 100-offset ranges.',
+);
+check(
+  'ROOM-PREFERENCE',
+  /roomPreference/.test(server) &&
+    /accountPreference\.roomPreference/.test(server) &&
+    /roomPreference:\s*__t\.u8/.test(readFileSync(resolve(root, 'src/module_bindings/update_account_preferences_reducer.ts'), 'utf8')),
+  'Account-backed room preference participates in authoritative future-session assignment.',
+);
+check(
+  'MODERATION-DURATIONS',
+  /PLAYER_KICK_DURATION_MICROS\s*=\s*900_000_000n/.test(server) &&
+    /PLAYER_EXTENDED_LOCK_MICROS\s*=\s*259_200_000_000n/.test(server) &&
+    /temporary/.test(kickPlayer) && /extended/.test(kickPlayer) && /durationMicros/.test(kickPlayer),
+  'Admin moderation supports server-allowlisted 15-minute and three-day re-entry locks.',
 );
 
 for (const [id, expression, message] of [

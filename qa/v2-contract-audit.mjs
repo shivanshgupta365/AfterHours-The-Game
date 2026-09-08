@@ -7,7 +7,13 @@ const root = resolve(import.meta.dirname, '..');
 const strict = process.argv.includes('--strict');
 const json = process.argv.includes('--json');
 const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.css', '.html', '.md']);
-const sourceRoots = ['src', 'spacetimedb/src', 'marketing/src', 'marketing/api'];
+const sourceRoots = [
+  'src',
+  'spacetimedb/src',
+  'api',
+  'upstream/marketing/src',
+  'upstream/marketing/api',
+];
 const rootFiles = [
   'index.html',
   'script.js',
@@ -73,9 +79,15 @@ const checks = [
   ['3', 'Light/dark/system theme', stage(has(/ThemeToggle|data-theme|color-scheme/i, client), hasAll([/system/i, /\[data-theme=['"]?light|data-theme.*light/i, /tables\.myAccountPreferences/, /reducers\.updateAccountPreferences/], client))],
   ['4', 'Dedicated guide opened in a new tab', stage(has(/OperatorTutorial|GUIDE_CHAPTERS/i), hasAll([/['"]\/guide['"]/, /target\s*=\s*['"]_blank['"]/i, /tables\.myAccountPreferences/, /reducers\.updateAccountPreferences/], client) && /<ProductRuntime\b/.test(main))],
   ['5', 'Signed one-use character QR claim', stage(has(/qr_claim|qrClaim/, server), hasAll([/export\s+const\s+\w*claim\w*\s*=\s*spacetimedb\.reducer/i, /expiresAt/, /claimedAt/], server))],
-  ['6', 'Public safe operator profile with permanent QR', stage(has(/public_operator_profile|publicOperatorProfile/, server), hasAll([/operator.*slug|profileSlug/i, /qr/i, /updateOperatorProfile/, /selectCharacter/, /unpublishOperatorProfile/], app) && /['"]\/operator\//.test(router + app))],
+  ['6', 'Public safe operator profile with permanent QR', stage(has(/public_operator_profile|publicOperatorProfile/, server), hasAll([/operator.*slug|profileSlug/i, /qr/i, /updateOperatorProfile/, /selectCharacter/, /unpublishOperatorProfile/], client) && /['"]\/operator\//.test(router + app))],
   ['7', 'Two-email and password-gated admin access', stage(has(/admin_policy|passwordVerifier|admin.*allowlist/i, server), hasAll([/primaryEmailHash/, /secondaryEmailHash/, /passwordVerifier/, /requireVerifiedAccount|hasVerifiedJwt/], server) && !has(/const\s+ADMIN_PASSWORD\s*=\s*['"]/i, server) && /getVerifiedSession|onAuthStateChange/.test(main))],
-  ['8', 'Improved multi-size logo assets', stage(has(/BrandLockup|favicon\.svg/i), /<BrandLockup\b/.test(router + app + main) && has(/favicon\.svg/i))],
+  ['8', 'Improved multi-size logo assets', stage(
+    has(/BrandLockup/i) || existsSync(join(root, 'public/brand/afterhours-mark.svg')),
+    /<BrandLockup\b/.test(router + app + main) &&
+      existsSync(join(root, 'public/brand/afterhours-mark.svg')) &&
+      existsSync(join(root, 'public/brand/afterhours-og-card.svg')) &&
+      has(/afterhours-mark\.svg/i),
+  )],
   ['9', 'Mobile building/font overlap repair', null],
   ['10', 'Landing/lobby-only provider-neutral ads', stage(has(/AdSlot|ad-slot|adsbygoogle/i), hasAll([/AdSlot|ad-slot/i, /consent/i]) && !/AdSlot|ad-slot/i.test(app))],
   ['11', 'Ten balanced character definitions', stage(hasAll([/character_definition|characterDefinition/, /owned_character|ownedCharacter/, /active_character|activeCharacter/], server), /export\s+const\s+\w*(?:equip|character)\w*\s*=\s*spacetimedb\.(?:reducer|view)/i.test(server) && /character/i.test(app))],
@@ -90,8 +102,8 @@ const checks = [
   ['A', 'Private-source preservation/provenance', null],
   ['B', 'Supabase OIDC and V1 account migration', stage(hasAll([/supabase/i, /account_link|accountLink/]), /getVerifiedSession|onAuthStateChange/.test(main) && /export\s+const\s+\w*accountLink\w*\s*=\s*spacetimedb\.reducer/i.test(server))],
   ['C', 'Accessibility and reduced motion', hasAll([/prefers-reduced-motion/i, /aria-|role=/i, /focus-visible/i], client) ? 'partial' : 'missing'],
-  ['D', 'Privacy, terms, refund, moderation and deletion controls', stage(hasAll([/['"]\/privacy['"]/, /['"]\/terms['"]/, /['"]\/refund['"]/, /['"]\/moderation['"]/]), hasAll([/['"]\/privacy['"]/, /['"]\/terms['"]/, /['"]\/refund['"]/, /['"]\/moderation['"]/, /requestAccountDeletion/], client) && /requestAccountDeletion/.test(server))],
-  ['E', 'Structured observability and feature flags', stage(has(/feature.?flag/i), hasAll([/feature.?flag/i, /release.*(?:id|version)|structured.*error/i]) && /featureFlags/.test(app + main))],
+  ['D', 'Privacy, terms, refund, moderation and deletion controls', stage(hasAll([/['"]\/privacy['"]/, /['"]\/terms['"]/, /['"]\/refund['"]/, /['"]\/moderation['"]/]), hasAll([/['"]\/privacy['"]/, /['"]\/terms['"]/, /['"]\/refund['"]/, /['"]\/moderation['"]/, /api\/account\/delete|requestAccountDeletion/], client) && /requestAccountDeletion/.test(server))],
+  ['E', 'Structured observability and feature flags', stage(has(/feature.?flag/i), hasAll([/feature.?flag/i, /release.*(?:id|version)|structured.*error/i]) && /featureFlags/.test(app + main + productRuntime))],
   ['F', 'Room-scoped subscriptions and 50-client soak', stage(hasAll([/sessionId|session_id/, /subscriptionBuilder/]), /tables\.\w+\.where\([^)]*sessionId|SELECT[^;]+session_id/i.test(app) && /ensureSessionAssignment/.test(joinWorldBody))],
   ['G', 'Staging, migration and rollback controls', stage(has(/staging|backup/i), false)],
 ];

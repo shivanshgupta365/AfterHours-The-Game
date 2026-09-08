@@ -13,6 +13,15 @@ Run every release candidate against a fresh staging database and a Vercel previe
 
 Capture both dark and light modes at 1440×900 and 390×844, plus reduced-motion at 390×844.
 
+## Public-route smoke refreshed 2026-09-09
+
+A local Chromium run against commit `1943c4c8be7b` exercised `/`, `/poster?role=medic&utm_source=qa`, `/guide`, `/store`, `/privacy`, `/terms`, `/refund`, `/moderation`, and the missing-profile state at all four viewports. `/lobby`, `/game`, and `/admin` correctly redirected signed-out users to `/login` with a same-origin encoded `next` path.
+
+- All 36 public route/viewport combinations had zero page-level horizontal overflow, including `/moderation` at 320×568.
+- The favicon is declared and its static route gate passes.
+- Targeted CTA/button checks clear the 44px minimum. Full link hit-area, screen-reader, contrast, and authenticated game audits remain open.
+- The named Maincloud staging database is `afterhours-v2-staging-0909`. A Vercel preview URL is not yet available: deployment was blocked by team-project commit-author permission at this snapshot.
+
 ## End-to-end scenarios
 
 1. **Anonymous route boundary**
@@ -57,7 +66,7 @@ Capture both dark and light modes at 1440×900 and 390×844, plus reduced-motion
 9. **Admin boundary**
    - Test signed-out, verified non-admin, each of the two admins, unverified matching email, stale grant, wrong password, rate-limit, and eight-hour expiry.
    - Admin data never reaches unauthorized clients. Rotation of a password invalidates the old value. Audit events are append-only and contain the acting account.
-   - Regress both 15-minute and inherited 3-day moderation locks if both remain product requirements.
+   - Regress both implemented moderation choices: the 15-minute temporary lock and three-day extended lock.
 
 10. **Global chat**
     - Verify account/profile/room gates, 280-character boundary, Unicode, five messages per 30 seconds, reconnect behavior, seven-day expiry, mute/report, and admin moderation.
@@ -84,4 +93,4 @@ Capture both dark and light modes at 1440×900 and 390×844, plus reduced-motion
 
 - Desktop composition source: `qa/approved-reference-1440.png` and the user-provided objective/district/header screenshots.
 - Current implementation baseline: `qa/implementation-1440.png`, `qa/tablet-768.png`, and `qa/mobile-390.png`.
-- The current 390px baseline makes the city map visually subordinate and pushes the district inspector below the first viewport. V2 acceptance requires the map, current objective, primary action, zoom/hint controls, and selected-district status to be understandable without page zoom.
+- The checked-in 390px images are historical V1 comparison anchors. Fresh authenticated V2 captures must still prove that the map, current objective, primary action, zoom/hint controls, and selected-district status are understandable without page zoom.
