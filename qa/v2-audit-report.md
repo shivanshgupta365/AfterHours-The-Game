@@ -9,7 +9,8 @@ Audit snapshot: 2026-09-09. Branch `v2/afterhours-unified`, commit `1943c4c8be7b
 ## Current deployment evidence
 
 - **SpacetimeDB staging:** `afterhours-v2-staging-0909` exists on Maincloud with identity `c200ef30d516f4afd94ba0974b05c53ba05c8c6094ae822ea4e2988fb543428f`. A read-only schema describe confirmed V2 entities including `game_session`, `request_session_admission`, `character_definition`, `kick_player`, and `request_account_deletion`.
-- **Vercel preview:** **BLOCKED** at this snapshot. Vercel reported that commit author `SSG` lacked permission for the team project. Repository author metadata has since been set to `Shivansh Gupta <98808480+shivanshgupta365@users.noreply.github.com>` for the forthcoming evidence commit, but no successful preview URL was available for QA yet.
+- **Vercel preview:** **READY** at [afterhours-qzwyacoiq-shiz7s-projects.vercel.app](https://afterhours-qzwyacoiq-shiz7s-projects.vercel.app). Vercel built 2,499 modules in 59 seconds. Authenticated `vercel curl` checks returned HTTP 200 for `/`, `/poster?role=architect&utm_source=qa`, `/login`, `/guide`, `/lobby`, `/game`, `/store`, `/admin`, `/privacy`, `/terms`, `/refund`, `/moderation`, and `/api/health`.
+- **Preview reachability limit:** Deployment Protection remains enabled. This is authenticated preview evidence only, not anonymous/public reachability proof.
 - **Production:** unchanged and not approved for V2 promotion.
 
 ## Remaining release blockers
@@ -34,7 +35,7 @@ Audit snapshot: 2026-09-09. Branch `v2/afterhours-unified`, commit `1943c4c8be7b
 
 ### 4. Migration and rollback safety
 
-- Rehearse V1-to-V2 schema migration against a backup, verify room-one IDs/state, exercise rollback switches and restore, record subscription/load metrics, and verify anonymous/signed-in routes on a successful Vercel preview before any production alias or database promotion.
+- Rehearse V1-to-V2 schema migration against a backup, verify room-one IDs/state, exercise rollback switches and restore, record subscription/load metrics, and verify anonymous plus signed-in behavior on a production-candidate deployment before any production alias or database promotion. The current protected preview proves authenticated HTTP reachability only.
 
 ## Fixed since the previous QA snapshot
 

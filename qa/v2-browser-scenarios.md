@@ -20,7 +20,7 @@ A local Chromium run against commit `1943c4c8be7b` exercised `/`, `/poster?role=
 - All 36 public route/viewport combinations had zero page-level horizontal overflow, including `/moderation` at 320×568.
 - The favicon is declared and its static route gate passes.
 - Targeted CTA/button checks clear the 44px minimum. Full link hit-area, screen-reader, contrast, and authenticated game audits remain open.
-- The named Maincloud staging database is `afterhours-v2-staging-0909`. A Vercel preview URL is not yet available: deployment was blocked by team-project commit-author permission at this snapshot.
+- The named Maincloud staging database is `afterhours-v2-staging-0909`. The Vercel preview is READY at `https://afterhours-qzwyacoiq-shiz7s-projects.vercel.app`; its build completed 2,499 modules in 59 seconds. Authenticated `vercel curl` returned HTTP 200 for all product routes and `/api/health`. Deployment Protection remains enabled, so this is not anonymous/public reachability evidence.
 
 ## End-to-end scenarios
 

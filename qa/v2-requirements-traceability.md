@@ -1,6 +1,6 @@
 # AFTERHOURS V2 requirements traceability
 
-Audit snapshot: 2026-09-09 at commit `1943c4c8be7b`. `afterhours-v2-staging-0909` exists on Maincloud; the Vercel preview is blocked by team-project commit-author permission and therefore has no verified URL. **Implemented in source** does not mean credentialed, load-tested, preview-verified, or production-ready.
+Audit snapshot: 2026-09-09 at commit `1943c4c8be7b`. `afterhours-v2-staging-0909` exists on Maincloud. The protected Vercel preview is READY at `https://afterhours-qzwyacoiq-shiz7s-projects.vercel.app`; authenticated checks returned HTTP 200, but Deployment Protection prevents treating it as anonymous/public evidence. **Implemented in source** does not mean credentialed, load-tested, anonymously reachable, or production-ready.
 
 | ID | Acceptance gate | Current source/runtime evidence | Status | Automated/manual coverage |
 | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Audit snapshot: 2026-09-09 at commit `1943c4c8be7b`. `afterhours-v2-staging-0909
 | D | Privacy/terms/refund/consent/deletion/retention controls | Policy routes, consent, retention documentation, confirmed deletion UI/API/reducer, Supabase user removal, public-profile unpublish, and post-deletion payment-race protection exist. | Implemented in source; configured deletion E2E pending | Route/contract/backend audits; scenario 14 |
 | E | Structured errors, room/payment alerts, feature flags and release annotations | Structured client/reducer error capture, room/payment health surfaces, feature flags, and release metadata are present. | Implemented in source; deployed alert delivery pending | Contract audit; failure scenario |
 | F | Room-scoped subscriptions, indexed hot paths, lazy route loading, mobile budgets and 50-client soak | Sender-scoped session views, indexed server paths, and lazy game/admin chunks build successfully. No automated 50-client soak, subscription-volume profile, or mobile frame-budget evidence exists. | Partial | Backend gate; capacity soak |
-| G | Staging database, preview gates, backups, rehearsal, flags and rollback runbook | Maincloud database `afterhours-v2-staging-0909` exists and exposes the V2 schema. Vercel preview is currently blocked by commit-author permission; backup restore, migration rehearsal, and rollback exercise are unverified. | Partial; production blocked | Release checklist |
+| G | Staging database, preview gates, backups, rehearsal, flags and rollback runbook | Maincloud database `afterhours-v2-staging-0909` exists and exposes the V2 schema. The protected Vercel preview is READY; authenticated checks returned HTTP 200 for all product routes and `/api/health`. Anonymous reachability, backup restore, migration rehearsal, and rollback exercise are unverified. | Partial; production blocked | Release checklist |
 
 ## Release rule
 
