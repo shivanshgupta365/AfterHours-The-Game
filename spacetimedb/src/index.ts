@@ -31,6 +31,7 @@ const ADMIN_FAILURE_WINDOW_MICROS = 300_000_000n;
 const ADMIN_LOCKOUT_MICROS = 900_000_000n;
 const ADMIN_MAX_FAILED_ATTEMPTS = 5;
 const PLAYER_KICK_DURATION_MICROS = 900_000_000n;
+const PLAYER_EXTENDED_LOCK_MICROS = 259_200_000_000n;
 const SESSION_COUNT = GAME_CONFIG.sessions.count;
 const SESSION_CAPACITY = GAME_CONFIG.sessions.capacity;
 const QR_CLAIM_LIFETIME_MICROS = 900_000_000n;
@@ -776,6 +777,7 @@ const account_preferences = table(
     guideStep: t.u8(),
     guideCompleted: t.bool(),
     updatedAt: t.timestamp(),
+    roomPreference: t.u8().default(0),
   },
 );
 
@@ -1507,6 +1509,7 @@ function ensureSessionAssignment(ctx: GameCtx, inviteToken?: string): number {
   ensureV2State(ctx);
   const existingPlayer = ctx.db.player.identity.find(ctx.sender);
   const existingPreference = ctx.db.preferred_session.identity.find(ctx.sender);
+  const accountPreference = ctx.db.account_preferences.identity.find(ctx.sender);
   let selected = 0;
   let source = "auto";
   let invite: ReturnType<GameCtx["db"]["session_invite"]["codeHash"]["find"]> =
@@ -1526,6 +1529,15 @@ function ensureSessionAssignment(ctx: GameCtx, inviteToken?: string): number {
     }
     selected = invite.sessionId;
     source = "invite";
+  } else if (existingPlayer?.online && validSessionId(existingPlayer.sessionId)) {
+    selected = existingPlayer.sessionId;
+    source = "sticky";
+  } else if (
+    accountPreference &&
+    validSessionId(accountPreference.roomPreference)
+  ) {
+    selected = accountPreference.roomPreference;
+    source = "account";
   } else if (
     existingPreference &&
     validSessionId(existingPreference.sessionId)
@@ -3781,9 +3793,19 @@ export const leaveWorld = spacetimedb.reducer((ctx) => {
 });
 
 export const kickPlayer = spacetimedb.reducer(
-  { playerIdentity: t.identity() },
-  (ctx, { playerIdentity }) => {
+  { playerIdentity: t.identity(), duration: t.string() },
+  (ctx, { playerIdentity, duration }) => {
     requireAuthorizedAdmin(ctx);
+    const cleanDuration = duration.trim().toLowerCase();
+    if (cleanDuration !== "temporary" && cleanDuration !== "extended") {
+      fail("Kick duration must be temporary or extended.");
+    }
+    const durationMicros =
+      cleanDuration === "extended"
+        ? PLAYER_EXTENDED_LOCK_MICROS
+        : PLAYER_KICK_DURATION_MICROS;
+    const durationLabel =
+      cleanDuration === "extended" ? "3 days" : "15 minutes";
     if (playerIdentity.isEqual(ctx.sender)) {
       fail("You cannot remove your own operator session.");
     }
@@ -3792,7 +3814,7 @@ export const kickPlayer = spacetimedb.reducer(
     const existingAccess =
       ctx.db.player_access_state.identity.find(playerIdentity);
     if (effectivePlayerAccessState(ctx, existingAccess) === "kicked") {
-      fail("That player is already in the 15-minute re-entry lock.");
+      fail("That player is already in an active re-entry lock.");
     }
 
     writeCheckpointForPlayer(ctx, playerIdentity);
@@ -3809,7 +3831,7 @@ export const kickPlayer = spacetimedb.reducer(
 
     const kickedUntil = timestampAfter(
       ctx.timestamp,
-      PLAYER_KICK_DURATION_MICROS,
+      durationMicros,
     );
     clearPlayerKickExpirySchedules(ctx, playerIdentity);
     writePlayerAccessState(ctx, {
@@ -3829,7 +3851,7 @@ export const kickPlayer = spacetimedb.reducer(
     recordEvent(
       ctx,
       "player_kicked",
-      `${target.displayName} was removed for 15 minutes${
+      `${target.displayName} was removed for ${durationLabel}${
         cancelledTradeCount > 0
           ? `; ${cancelledTradeCount} active trade${cancelledTradeCount === 1 ? " was" : "s were"} cancelled and refunded`
           : ""
@@ -4395,14 +4417,22 @@ export const recordClientAnalytics = spacetimedb.reducer(
 );
 
 export const updateAccountPreferences = spacetimedb.reducer(
-  { theme: t.string(), guideStep: t.u8(), guideCompleted: t.bool() },
-  (ctx, { theme, guideStep, guideCompleted }) => {
+  {
+    theme: t.string(),
+    guideStep: t.u8(),
+    guideCompleted: t.bool(),
+    roomPreference: t.u8(),
+  },
+  (ctx, { theme, guideStep, guideCompleted, roomPreference }) => {
     requireVerifiedAccount(ctx);
     const cleanTheme = theme.trim().toLowerCase();
     if (!["dark", "light", "system"].includes(cleanTheme)) {
       fail("Theme must be dark, light, or system.");
     }
     if (guideStep > 32) fail("Guide step is outside the supported range.");
+    if (roomPreference > SESSION_COUNT) {
+      fail(`Room preference must be automatic or Night Shift 1-${SESSION_COUNT}.`);
+    }
     const existing = ctx.db.account_preferences.identity.find(ctx.sender);
     const next = {
       identity: ctx.sender,
@@ -4410,6 +4440,7 @@ export const updateAccountPreferences = spacetimedb.reducer(
       guideStep,
       guideCompleted,
       updatedAt: ctx.timestamp,
+      roomPreference,
     };
     if (existing) ctx.db.account_preferences.identity.update(next);
     else ctx.db.account_preferences.insert(next);

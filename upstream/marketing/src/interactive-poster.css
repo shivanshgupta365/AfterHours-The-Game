@@ -87,6 +87,7 @@ input:focus-visible + span {
 
 .poster-brand {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 0.8rem;
   color: var(--ink);
@@ -630,6 +631,7 @@ input:focus-visible + span {
 
 .scan-studio__brand {
   display: flex;
+  min-height: 44px;
   align-items: center;
   gap: 0.7rem;
   color: var(--studio-ink);
@@ -1158,7 +1160,7 @@ input:focus-visible + span {
   }
 
   .studio-destination {
-    min-height: 41px;
+    min-height: 44px;
     padding-block: 0.42rem;
   }
 
@@ -1202,7 +1204,7 @@ input:focus-visible + span {
   }
 
   .poster-game-cta {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 0.72rem;
   }
 

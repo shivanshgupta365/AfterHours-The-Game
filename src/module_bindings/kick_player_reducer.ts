@@ -12,4 +12,5 @@ import {
 
 export default {
   playerIdentity: __t.identity(),
+  duration: __t.string(),
 };

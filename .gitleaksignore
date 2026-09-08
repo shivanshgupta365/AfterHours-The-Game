@@ -1,0 +1,3 @@
+# False positives: stable browser-storage labels named "key", never credentials.
+cefc43b347c3cfa971ac5a1ce0dd533a08deaee5:src/lib/campaign.ts:generic-api-key:19
+378f159f0c4d59f7958f06ae4eb5de1467773bfe:src/main.ts:generic-api-key:113

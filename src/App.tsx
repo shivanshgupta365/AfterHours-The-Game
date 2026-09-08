@@ -53,6 +53,7 @@ import {
   type TileResourceKind,
   type TradeDraft,
   type TradeOfferView,
+  type ThemePreference,
   type WorldCondition,
 } from './components';
 import type {
@@ -273,9 +274,17 @@ function drawerTitle(panel: UtilityPanel) {
 function App({
   authenticated = false,
   onDeleteAccount,
+  themePreference,
+  onThemePreferenceChange,
+  roomPreference = 0,
+  onRoomPreferenceChange,
 }: {
   authenticated?: boolean;
   onDeleteAccount?: () => Promise<void>;
+  themePreference?: ThemePreference;
+  onThemePreferenceChange?: (preference: ThemePreference) => void;
+  roomPreference?: number;
+  onRoomPreferenceChange?: (sessionId: number) => void;
 }) {
   const connection = useSpacetimeDB();
   const { identity, isActive: connected } = connection;
@@ -334,6 +343,7 @@ function App({
   const useHint = useReducer(reducers.useHint);
   const selectCharacter = useReducer(reducers.selectCharacter);
   const publishOperatorProfile = useReducer(reducers.publishOperatorProfile);
+  const unpublishOperatorProfile = useReducer(reducers.unpublishOperatorProfile);
 
   const [callsign, setCallsign] = useState(() => sessionAtBoot.callsign);
   const [joining, setJoining] = useState(false);
@@ -364,6 +374,7 @@ function App({
     useState<OperatorProfile>(DEFAULT_PROFILE);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string>();
+  const [profileSlugDraft, setProfileSlugDraft] = useState('');
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [localExitReason, setLocalExitReason] =
@@ -713,6 +724,14 @@ function App({
   useEffect(() => {
     if (!profileOpen) setSelectedCharacterKey(activeCharacterKey);
   }, [activeCharacterKey, profileOpen]);
+
+  useEffect(() => {
+    if (!profileOpen) {
+      setProfileSlugDraft(
+        publicProfileRows[0]?.slug ?? operatorSlug(persistedProfile.callsign, identityHex),
+      );
+    }
+  }, [identityHex, persistedProfile.callsign, profileOpen, publicProfileRows]);
 
   const visibleProfile = profileOpen ? profileDraft : persistedProfile;
 
@@ -1596,9 +1615,7 @@ function App({
       });
       if (authenticated) {
         await publishOperatorProfile({
-          slug:
-            publicProfileRows[0]?.slug ??
-            operatorSlug(profileDraft.callsign, identityHex),
+          slug: profileSlugDraft || operatorSlug(profileDraft.callsign, identityHex),
         });
       }
       storeCallsign(profileDraft.callsign.trim());
@@ -1606,6 +1623,22 @@ function App({
       setProfileOpen(false);
       setNotice({
         message: 'Operator signal synchronized across the shared city.',
+        tone: 'success',
+      });
+    } catch (error) {
+      setProfileError(errorMessage(error));
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  async function unpublishProfile() {
+    setProfileSaving(true);
+    setProfileError(undefined);
+    try {
+      await unpublishOperatorProfile();
+      setNotice({
+        message: 'Public operator signal unpublished. Your private profile remains saved.',
         tone: 'success',
       });
     } catch (error) {
@@ -1779,6 +1812,8 @@ function App({
           characterLabel={activeCharacter?.displayName}
           profileOpen={profileOpen}
           onToggleProfile={() => setProfileOpen(value => !value)}
+          themePreference={themePreference}
+          onThemePreferenceChange={onThemePreferenceChange}
         />
 
         <OperatorProfileDrawer
@@ -1793,13 +1828,21 @@ function App({
           activeCharacterKey={selectedCharacterKey || activeCharacterKey}
           characterOptions={characterOptions}
           profileUrl={publicProfileUrl}
+          profileSlug={profileSlugDraft}
+          roomPreference={roomPreference}
           onChange={setProfileDraft}
           onCharacterChange={setSelectedCharacterKey}
+          onProfileSlugChange={setProfileSlugDraft}
+          onRoomPreferenceChange={onRoomPreferenceChange}
+          onUnpublishProfile={authenticated && publicProfileUrl ? unpublishProfile : undefined}
           onSave={() => void saveProfile()}
           onLeave={() => void handleLeave()}
           onDeleteAccount={authenticated ? onDeleteAccount : undefined}
           onCancel={() => {
             setProfileDraft(persistedProfile);
+            setProfileSlugDraft(
+              publicProfileRows[0]?.slug ?? operatorSlug(persistedProfile.callsign, identityHex),
+            );
             setProfileError(undefined);
             setProfileOpen(false);
           }}

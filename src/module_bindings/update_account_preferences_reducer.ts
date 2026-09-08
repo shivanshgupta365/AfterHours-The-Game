@@ -14,4 +14,5 @@ export default {
   theme: __t.string(),
   guideStep: __t.u8(),
   guideCompleted: __t.bool(),
+  roomPreference: __t.u8(),
 };

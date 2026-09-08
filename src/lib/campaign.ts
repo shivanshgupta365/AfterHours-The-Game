@@ -16,7 +16,7 @@ export type CampaignIntent = {
   invite?: string;
 };
 
-const STORAGE_KEY = 'afterhours.campaign-intent.v2';
+const STORAGE_KEY = 'afterhours.campaign-intent.v2'; // gitleaks:allow -- browser storage label, not a credential
 
 function safeValue(value: string | null, fallback: string) {
   return value && /^[a-z0-9_-]{1,32}$/i.test(value) ? value : fallback;

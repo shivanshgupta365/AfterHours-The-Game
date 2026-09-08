@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -48,6 +48,7 @@ import {
   resetConsentChoice,
   ThemeToggle,
   type CommunityMessage,
+  type ThemePreference,
 } from '../components';
 import './unified-routes.css';
 
@@ -85,6 +86,16 @@ export interface ClaimRequest {
   grid: string;
   pressure: string;
 }
+
+interface PreferenceBridge {
+  themePreference?: ThemePreference;
+  guideStep?: number;
+  guideCompleted?: boolean;
+  onThemePreferenceChange?: (preference: ThemePreference) => void;
+  onGuideProgress?: (step: number, completed: boolean) => void;
+}
+
+const PreferenceContext = createContext<PreferenceBridge>({});
 
 interface RoleDefinition {
   id: CivicRole;
@@ -164,6 +175,7 @@ function safeInternalPath(value: string | null, fallback = '/lobby') {
 }
 
 function MarketingHeader() {
+  const preferences = useContext(PreferenceContext);
   return (
     <header className="v2-site-header">
       <BrandLockup subtitle="Five roles · one living city" />
@@ -173,7 +185,11 @@ function MarketingHeader() {
         <Link to="/store">Characters</Link>
       </nav>
       <div>
-        <ThemeToggle compact />
+        <ThemeToggle
+          compact
+          preference={preferences.themePreference}
+          onPreferenceChange={preferences.onThemePreferenceChange}
+        />
         <Link className="v2-nav-cta" to="/poster">Start shift</Link>
       </div>
     </header>
@@ -407,9 +423,22 @@ const GUIDE_CHAPTERS = [
 ] as const;
 
 function GuidePage() {
-  const [step, setStep] = useState(0);
+  const preferences = useContext(PreferenceContext);
+  const [step, setStep] = useState(() => Math.min(
+    GUIDE_CHAPTERS.length - 1,
+    Math.max(0, preferences.guideStep ?? 0),
+  ));
+  useEffect(() => {
+    if (preferences.guideStep === undefined) return;
+    setStep(Math.min(GUIDE_CHAPTERS.length - 1, Math.max(0, preferences.guideStep)));
+  }, [preferences.guideStep]);
   const [title, copy, Icon] = GUIDE_CHAPTERS[step];
   const progress = ((step + 1) / GUIDE_CHAPTERS.length) * 100;
+  function moveTo(nextStep: number) {
+    const next = Math.min(GUIDE_CHAPTERS.length - 1, Math.max(0, nextStep));
+    setStep(next);
+    preferences.onGuideProgress?.(next, next === GUIDE_CHAPTERS.length - 1);
+  }
   return (
     <div className="v2-route v2-guide-route">
       <MarketingHeader />
@@ -418,7 +447,7 @@ function GuidePage() {
           <p className="v2-eyebrow">Operator field guide</p>
           <h1>Keep one city alive.</h1>
           <nav aria-label="Guide chapters">
-            {GUIDE_CHAPTERS.map(([chapter], index) => <button key={chapter} type="button" aria-current={index === step ? 'step' : undefined} onClick={() => setStep(index)}><span>{String(index + 1).padStart(2, '0')}</span>{chapter}</button>)}
+            {GUIDE_CHAPTERS.map(([chapter], index) => <button key={chapter} type="button" aria-current={index === step ? 'step' : undefined} onClick={() => moveTo(index)}><span>{String(index + 1).padStart(2, '0')}</span>{chapter}</button>)}
           </nav>
         </aside>
         <article className="v2-guide-chapter">
@@ -428,8 +457,8 @@ function GuidePage() {
           <h2>{title}</h2>
           <p>{copy}</p>
           <div className="v2-guide-actions">
-            <button type="button" disabled={step === 0} onClick={() => setStep(value => Math.max(0, value - 1))}><ChevronLeft size={17} /> Previous</button>
-            {step === GUIDE_CHAPTERS.length - 1 ? <Link className="v2-button is-primary" to="/lobby">Enter lobby <ArrowRight size={17} /></Link> : <button className="is-primary" type="button" onClick={() => setStep(value => Math.min(GUIDE_CHAPTERS.length - 1, value + 1))}>Next <ChevronRight size={17} /></button>}
+            <button type="button" disabled={step === 0} onClick={() => moveTo(step - 1)}><ChevronLeft size={17} /> Previous</button>
+            {step === GUIDE_CHAPTERS.length - 1 ? <Link className="v2-button is-primary" to="/lobby">Enter lobby <ArrowRight size={17} /></Link> : <button className="is-primary" type="button" onClick={() => moveTo(step + 1)}>Next <ChevronRight size={17} /></button>}
           </div>
         </article>
       </main>
@@ -484,7 +513,13 @@ function LobbyPage({
 function LoginPage({ onRequestMagicLink }: { onRequestMagicLink?: (email: string, next: string, role: string) => Promise<void> }) {
   const [search] = useSearchParams();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('afterhours.pending-email.v2') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const role = search.get('role') ?? 'architect';
   const destination = safeInternalPath(search.get('next'));
   const [sent, setSent] = useState(false);
@@ -498,6 +533,12 @@ function LoginPage({ onRequestMagicLink }: { onRequestMagicLink?: (email: string
     try {
       await onRequestMagicLink(email.trim(), destination, role);
       setSent(true);
+      try {
+        window.sessionStorage.removeItem('afterhours.pending-email.v2');
+        window.sessionStorage.removeItem('afterhours.pending-role.v2');
+      } catch {
+        // Disabled session storage only removes the convenience prefill.
+      }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'The secure sign-in link could not be sent.');
     } finally {
@@ -684,6 +725,11 @@ export interface UnifiedAppRouterProps {
   onSendChat?: (message: string) => void;
   onReportChat?: (messageId: string) => void;
   onCheckout?: (productId: string) => Promise<void>;
+  themePreference?: ThemePreference;
+  guideStep?: number;
+  guideCompleted?: boolean;
+  onThemePreferenceChange?: (preference: ThemePreference) => void;
+  onGuideProgress?: (step: number, completed: boolean) => void;
 }
 
 export function UnifiedAppRouter({
@@ -706,10 +752,16 @@ export function UnifiedAppRouter({
   onSendChat,
   onReportChat,
   onCheckout,
+  themePreference,
+  guideStep,
+  guideCompleted,
+  onThemePreferenceChange,
+  onGuideProgress,
 }: UnifiedAppRouterProps) {
   return (
-    <BrowserRouter>
-      <Routes>
+    <PreferenceContext.Provider value={{ themePreference, guideStep, guideCompleted, onThemePreferenceChange, onGuideProgress }}>
+      <BrowserRouter>
+        <Routes>
         <Route path="/" element={<LandingPage ad={landingAd} />} />
         <Route path="/poster" element={<PosterPage onIssueClaim={onIssueClaim} />} />
         <Route path="/login" element={<LoginPage onRequestMagicLink={onRequestMagicLink} />} />
@@ -727,7 +779,8 @@ export function UnifiedAppRouter({
         <Route path="/moderation" element={<PolicyPage kind="moderation" />} />
         <Route path="/play" element={<Navigate replace to="/game" />} />
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </PreferenceContext.Provider>
   );
 }

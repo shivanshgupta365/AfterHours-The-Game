@@ -10,7 +10,7 @@ import {
   type ClaimRequest,
   type PublicOperatorProfileView,
 } from './routes';
-import type { CommunityMessage } from './components';
+import type { CommunityMessage, ThemePreference } from './components';
 import { AdSensePlacement } from './components';
 import { featureFlags } from './lib/featureFlags';
 import {
@@ -125,6 +125,7 @@ export function ProductRuntime({
   const [characterDefinitions] = useTable(tables.characterDefinition);
   const [adminAnalytics] = useTable(tables.adminAnalytics);
   const [players] = useTable(tables.mySessionPlayers);
+  const [accountPreferences] = useTable(tables.myAccountPreferences);
   const [joinRequested, setJoinRequested] = useState(false);
   const [admissionRequestResolved, setAdmissionRequestResolved] = useState(false);
   const [admissionBaseline, setAdmissionBaseline] = useState<string>();
@@ -137,6 +138,7 @@ export function ProductRuntime({
   const createAccountLink = useReducer(reducers.createAccountLink);
   const linkAccount = useReducer(reducers.linkAccount);
   const leaveWorld = useReducer(reducers.leaveWorld);
+  const updateAccountPreferences = useReducer(reducers.updateAccountPreferences);
   const linking = useRef(false);
 
   const authenticated = Boolean(session?.user.email_confirmed_at);
@@ -240,6 +242,30 @@ export function ProductRuntime({
   const adsenseClient = import.meta.env.VITE_ADSENSE_CLIENT?.trim();
   const landingAdSlot = import.meta.env.VITE_ADSENSE_LANDING_SLOT?.trim();
   const lobbyAdSlot = import.meta.env.VITE_ADSENSE_LOBBY_SLOT?.trim();
+  const savedPreferences = accountPreferences[0];
+  const themePreference: ThemePreference | undefined =
+    savedPreferences?.theme === 'dark' ||
+    savedPreferences?.theme === 'light' ||
+    savedPreferences?.theme === 'system'
+      ? savedPreferences.theme
+      : undefined;
+
+  function saveAccountPreferences(
+    patch: Partial<{
+      theme: ThemePreference;
+      guideStep: number;
+      guideCompleted: boolean;
+      roomPreference: number;
+    }>,
+  ) {
+    if (!authenticated) return;
+    void updateAccountPreferences({
+      theme: patch.theme ?? themePreference ?? 'system',
+      guideStep: patch.guideStep ?? savedPreferences?.guideStep ?? 0,
+      guideCompleted: patch.guideCompleted ?? savedPreferences?.guideCompleted ?? false,
+      roomPreference: patch.roomPreference ?? savedPreferences?.roomPreference ?? 0,
+    }).catch(error => captureClientError('reducer', 'account_preferences_failed', error));
+  }
 
   useEffect(() => {
     const observedVersion = preferredSession?.admissionUpdatedAt?.microsSinceUnixEpoch.toString();
@@ -339,7 +365,18 @@ export function ProductRuntime({
       authenticated={authenticated}
       game={
         <Suspense fallback={<RuntimeLoading label="Loading city simulation…" />}>
-          <App authenticated={authenticated} onDeleteAccount={deleteAccount} />
+          <App
+            authenticated={authenticated}
+            onDeleteAccount={deleteAccount}
+            themePreference={themePreference}
+            onThemePreferenceChange={preference =>
+              saveAccountPreferences({ theme: preference })
+            }
+            roomPreference={savedPreferences?.roomPreference ?? 0}
+            onRoomPreferenceChange={roomPreference =>
+              saveAccountPreferences({ roomPreference })
+            }
+          />
         </Suspense>
       }
       admin={
@@ -391,6 +428,15 @@ export function ProductRuntime({
       }}
       onCheckout={
         authenticated && featureFlags.dodoCheckout ? checkout : undefined
+      }
+      themePreference={themePreference}
+      guideStep={savedPreferences?.guideStep}
+      guideCompleted={savedPreferences?.guideCompleted}
+      onThemePreferenceChange={preference =>
+        saveAccountPreferences({ theme: preference })
+      }
+      onGuideProgress={(guideStep, guideCompleted) =>
+        saveAccountPreferences({ guideStep, guideCompleted })
       }
     />
   );

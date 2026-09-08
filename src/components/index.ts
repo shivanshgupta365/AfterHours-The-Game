@@ -67,6 +67,6 @@ export {
 } from './RadialCityMap';
 export { TileActionDrawer, type TileActionDrawerProps } from './TileActionDrawer';
 export { TradePanel, type TradePanelProps } from './TradePanel';
-export { ThemeToggle } from './ThemeToggle';
+export { ThemeToggle, type ThemePreference } from './ThemeToggle';
 export { WorldHud, type WorldHudProps } from './WorldHud';
 export * from './types';

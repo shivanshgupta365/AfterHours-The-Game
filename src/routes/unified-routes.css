@@ -64,6 +64,8 @@ body,
 .v2-site-footer a,
 .v2-consent a { display: inline-flex; align-items: center; }
 
+.v2-site-footer a { min-width: 44px; justify-content: center; }
+
 .v2-route :is(a, button, input, textarea):focus-visible {
   outline: 2px solid var(--v2-signal);
   outline-offset: 3px;
@@ -295,7 +297,7 @@ body,
 .v2-guide-actions { display: flex; width: 100%; justify-content: space-between; gap: 8px; margin-top: 48px; }
 
 .v2-page-heading { max-width: 900px; }
-.v2-page-heading h1 { font-size: clamp(3.2rem, 7vw, 7rem); }
+.v2-page-heading h1 { font-size: clamp(3.2rem, 7vw, 7rem); overflow-wrap: anywhere; }
 .v2-page-heading > span { display: block; max-width: 62ch; margin-top: 24px; color: var(--v2-muted); font-size: 1rem; line-height: 1.65; }
 .v2-lobby-grid { display: grid; grid-template-columns: minmax(500px, 1.2fr) minmax(350px, 0.8fr); gap: 14px; margin-top: 44px; }
 .v2-session-board,
@@ -503,7 +505,7 @@ body,
   .v2-guide-shell { grid-template-columns: 1fr; padding: 0; }
   .v2-guide-shell > aside { border-inline: 0; }
   .v2-guide-shell > aside nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .v2-guide-shell > aside nav button { display: grid; min-width: 0; grid-template-columns: 1fr; justify-items: center; font-size: 0; }
+  .v2-guide-shell > aside nav button { display: grid; min-width: 44px; grid-template-columns: 1fr; justify-items: center; font-size: 0; }
   .v2-guide-shell > aside nav span { font-size: 0.72rem; }
   .v2-guide-chapter { border-inline: 0; }
   .v2-guide-chapter > svg { margin-top: 44px; }
@@ -527,6 +529,7 @@ body,
 @media (max-width: 430px) {
   .v2-site-header { grid-template-columns: minmax(0, 1fr) auto; }
   .v2-site-header > div .ah-theme-toggle { display: none; }
+  .v2-site-footer nav { flex-wrap: wrap; gap: 4px 8px; }
   .v2-poster-copy,
   .v2-signal-studio { padding: 34px 18px; }
   .v2-signal-studio > header { align-items: flex-start; flex-direction: column; }
@@ -542,6 +545,12 @@ body,
   .v2-consent { right: 10px; bottom: 10px; width: calc(100% - 20px); }
   .v2-consent > div:last-child { display: grid; grid-template-columns: 1fr 1fr; }
   .v2-policy-grid section { grid-template-columns: 1fr; gap: 10px; }
+}
+
+@media (max-width: 360px) {
+  .v2-page-heading h1 { font-size: clamp(2.85rem, 16vw, 3.35rem); }
+  .v2-guide-shell > aside { overflow-x: auto; }
+  .v2-guide-shell > aside nav { width: max-content; grid-template-columns: repeat(6, 44px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

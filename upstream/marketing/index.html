@@ -8,13 +8,13 @@
     <meta name="description" content="AFTERHOURS is a live cooperative city-survival game. Pick a role, share the load, and keep one persistent city alive through the longest night." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="AFTERHOURS — The City Is Still Awake" />
-    <meta property="og:description" content="Five roles. One city. Terrible timing. Join the founding playtest roster." />
-    <meta property="og:image" content="https://afterhours-night-shift.vercel.app/og-card.png" />
+    <meta property="og:description" content="Five roles. One city. Terrible timing. Tune your verified night-shift signal." />
+    <meta property="og:image" content="https://afterhours-dun.vercel.app/brand/afterhours-og-card.svg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="icon" href="/brand/afterhours-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/upstream/marketing/src/styles.css" />
     <title>AFTERHOURS — Join the Night Shift</title>
   </head>
   <body>
@@ -72,11 +72,11 @@
         <div class="hero__content">
           <form class="signup signup--hero" id="join" data-signup-form novalidate aria-labelledby="waitlist-title">
             <div class="signup--hero__head">
-              <p><span class="live-dot" aria-hidden="true"></span> FOUNDING ROSTER // OPEN</p>
+              <p><span class="live-dot" aria-hidden="true"></span> VERIFIED CITY LINK // OPEN</p>
               <strong id="waitlist-title">Claim your night shift.</strong>
-              <small>One email. No spam. We’ll send the first playtest signal when your district opens.</small>
+              <small>Carry one email and your selected role into secure sign-in. No public profile data yet.</small>
             </div>
-            <div class="signup-progress" aria-hidden="true"><span>ROSTER LINK</span><i><em data-signup-progress></em></i><b data-signup-progress-label>0 / 2</b></div>
+            <div class="signup-progress" aria-hidden="true"><span>ACCOUNT LINK</span><i><em data-signup-progress></em></i><b data-signup-progress-label>0 / 2</b></div>
             <div class="signup--hero__fields">
               <label class="signup--hero__email">Email address
                 <input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="night.shift@example.com" aria-describedby="waitlist-privacy waitlist-status" required />
@@ -92,14 +92,14 @@
               </label>
             </div>
             <label class="honeypot" aria-hidden="true">Company website <input name="website" tabindex="-1" autocomplete="off" /></label>
-            <label class="consent"><input name="consent" type="checkbox" required /><span>I agree to receive my shift link and occasional playtest updates. I can unsubscribe at any time.</span></label>
-            <p class="privacy-note" id="waitlist-privacy"><span aria-hidden="true">◇</span> Stored in the private Supabase roster, separate from anonymous game telemetry.</p>
-            <button class="button button--primary button--wide signup--hero__submit" type="submit"><span data-submit-label>Join the Architect waitlist</span><i aria-hidden="true">→</i></button>
+            <label class="consent"><input name="consent" type="checkbox" required /><span>I agree to use this email for a verified AFTERHOURS account and shift link.</span></label>
+            <p class="privacy-note" id="waitlist-privacy"><span aria-hidden="true">◇</span> Carried only into secure account sign-in; never published on your operator profile.</p>
+            <button class="button button--primary button--wide signup--hero__submit" type="submit"><span data-submit-label>Continue as Architect</span><i aria-hidden="true">→</i></button>
             <p class="form-status" id="waitlist-status" role="status" aria-live="polite" data-form-status></p>
             <div class="signup-receipt" hidden data-signup-receipt tabindex="-1">
-              <span>SHIFT RESERVED</span>
+              <span>SIGNAL READY</span>
               <strong data-receipt-callsign>NIGHT CITIZEN</strong>
-              <small data-receipt-role>ARCHITECT // FOUNDING ROSTER</small>
+              <small data-receipt-role>ARCHITECT // VERIFIED SHIFT</small>
               <a href="#how">Read the night briefing <b aria-hidden="true">→</b></a>
             </div>
           </form>
@@ -247,14 +247,14 @@
         <div class="join__copy reveal">
           <p class="eyebrow">YOUR SHIFT STARTS HERE</p>
           <h2 id="join-title">The city can wait.<br /><em>It just can’t wait long.</em></h2>
-          <p>The founding roster is already live at the top of this page. Choose a civic problem, leave one email, and we’ll send your shift link when the city opens.</p>
+          <p>The verified city link is live at the top of this page. Choose a civic problem, carry one email into sign-in, and enter when your room is assigned.</p>
           <p class="selected-shift" data-selected-shift aria-live="polite"><span>01</span> Architect shift selected</p>
-          <a class="button button--primary" href="#join" data-focus-waitlist>Return to the roster <span aria-hidden="true">↑</span></a>
+          <a class="button button--primary" href="#join" data-focus-waitlist>Return to account link <span aria-hidden="true">↑</span></a>
         </div>
-        <aside class="join__signal reveal" aria-label="Founding roster status">
+        <aside class="join__signal reveal" aria-label="Verified account status">
           <span>SUPABASE ROSTER</span>
           <strong>LIVE</strong>
-          <p>Consent-aware signup storage</p>
+          <p>Verified-email account handoff</p>
           <p>Duplicate email protection</p>
           <p>Campaign source attached</p>
         </aside>
@@ -290,6 +290,6 @@
     </footer>
 
     <a class="mobile-cta" href="#join" data-play data-placement="mobile">Start your shift <span aria-hidden="true">→</span></a>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/upstream/marketing/src/main.ts"></script>
   </body>
 </html>

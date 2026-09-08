@@ -88,7 +88,6 @@ const configuredCampaign = (import.meta.env.VITE_CAMPAIGN_CODE || 'poster-launch
 const queryCampaign = (query.get('c') || '').toLowerCase();
 const campaign = rememberCampaign(campaignPattern.test(queryCampaign) ? queryCampaign : configuredCampaign);
 const sessionId = getSessionId();
-const gameUrl = normaliseGameUrl(import.meta.env.VITE_GAME_URL);
 let selectedRole: CivicRole = 'architect';
 
 document.documentElement.classList.add('js');
@@ -110,7 +109,7 @@ function getSessionId(): string {
 }
 
 function rememberCampaign(candidate: string): string {
-  const key = 'afterhours.campaign.v1';
+  const key = 'afterhours.campaign.v1'; // gitleaks:allow -- browser storage label, not a credential
   try {
     const existing = window.sessionStorage.getItem(key);
     if (existing && campaignPattern.test(existing)) return existing;
@@ -119,16 +118,6 @@ function rememberCampaign(candidate: string): string {
     return safe;
   } catch {
     return campaignPattern.test(candidate) ? candidate : 'poster-launch-v1';
-  }
-}
-
-function normaliseGameUrl(value: string | undefined): URL | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.hostname === 'localhost' || url.hostname === '127.0.0.1' ? url : null;
-  } catch {
-    return null;
   }
 }
 
@@ -167,18 +156,13 @@ async function track(eventName: LandingEvent, options: TrackOptions = {}): Promi
   }
 }
 
-function gameDestination(): string | null {
-  if (!gameUrl) return null;
-  const destination = new URL(gameUrl);
+function gameDestination(): string {
+  const destination = new URL('/poster', window.location.origin);
   destination.searchParams.set('c', campaign);
-  const gameRoles: Record<CivicRole, string> = {
-    architect: 'builder',
-    cultivator: 'grower',
-    engineer: 'engineer',
-    operator: 'operator',
-    medic: 'medic',
-  };
-  destination.searchParams.set('role', gameRoles[selectedRole]);
+  destination.searchParams.set('role', selectedRole);
+  destination.searchParams.set('shift', query.get('shift') || 'dusk');
+  destination.searchParams.set('grid', query.get('grid') || 'stable');
+  destination.searchParams.set('pressure', query.get('pressure') || 'critical');
   for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
     const value = query.get(key);
     if (value) destination.searchParams.set(key, value.slice(0, 100));
@@ -211,17 +195,11 @@ for (const playLink of document.querySelectorAll<HTMLAnchorElement>('[data-play]
     void track('cta_clicked', {
       role: selectedRole,
       placement,
-      destination: destination ? 'game' : 'waitlist',
+      destination: 'game',
     });
-    if (destination) {
-      event.preventDefault();
-      void track('game_open', { role: selectedRole });
-      window.setTimeout(() => window.location.assign(destination), 90);
-      return;
-    }
-
     event.preventDefault();
-    scrollToRoster();
+    void track('game_open', { role: selectedRole });
+    window.setTimeout(() => window.location.assign(destination), 90);
   });
 }
 
@@ -247,11 +225,11 @@ function replaceActionText(element: HTMLElement, label: string): void {
 
 function updateRoleConversionCopy(role: CivicRole): void {
   const profile = roles[role];
-  const defaultLabel = gameUrl ? `Play as ${profile.ctaTitle}` : `Join as ${profile.ctaTitle}`;
+  const defaultLabel = `Tune ${profile.ctaTitle} signal`;
   document.querySelectorAll<HTMLElement>('[data-play]').forEach((element) => {
     const placement = element.dataset.placement;
     const label = placement === 'role'
-      ? (gameUrl ? `Play as ${profile.ctaTitle}` : `Join ${profile.ctaTitle} waitlist`)
+      ? `Tune ${profile.ctaTitle} signal`
       : defaultLabel;
     replaceActionText(element, label);
   });
@@ -259,7 +237,7 @@ function updateRoleConversionCopy(role: CivicRole): void {
   const shiftNumber = (Object.keys(roles) as CivicRole[]).indexOf(role) + 1;
   if (selectedShift) selectedShift.innerHTML = `<span>${String(shiftNumber).padStart(2, '0')}</span> ${profile.title} shift selected`;
   const submitLabel = document.querySelector<HTMLElement>('[data-submit-label]');
-  if (submitLabel) submitLabel.textContent = `Join the ${profile.ctaTitle} waitlist`;
+  if (submitLabel) submitLabel.textContent = `Continue as ${profile.ctaTitle}`;
 }
 
 function selectRole(role: CivicRole, shouldTrack = true): void {
@@ -353,7 +331,7 @@ function showLandingGuide(): void {
       target: landingBrand,
       step: 'STEP 2 OF 4',
       title: 'Enter the city',
-      body: 'Your shift is reserved. Tap the A signal above to enter the city poster.',
+      body: 'Your sign-in email is ready. Tap the A signal above to enter the city poster.',
       placement: 'below',
       scrollIntoView: false,
     });
@@ -365,8 +343,8 @@ function showLandingGuide(): void {
   landingGuide.show({
     target: waitlistSubmit,
     step: 'STEP 1 OF 4',
-    title: 'Reserve your shift',
-    body: 'Add your email, confirm consent, then tap “Join the Architect waitlist.”',
+    title: 'Secure your shift',
+    body: 'Add your email, confirm consent, then continue to the role signal.',
     placement: 'right',
   });
 }
@@ -426,7 +404,7 @@ form?.addEventListener('submit', async (event) => {
     invalid?.setAttribute('aria-invalid', 'true');
     form.classList.add('has-error');
     if (formStatus) formStatus.textContent = invalid?.name === 'consent'
-      ? 'Confirm you want playtest updates to reserve this shift.'
+      ? 'Confirm you want to use this email for your verified shift account.'
       : 'Enter a valid email so the city can reach you.';
     invalid?.focus();
     form.reportValidity();
@@ -446,30 +424,16 @@ form?.addEventListener('submit', async (event) => {
   if (formStatus) formStatus.textContent = 'Connecting your shift to the civic roster…';
 
   try {
-    const response = await fetch('/api/signup', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventId: crypto.randomUUID(),
-        sessionId,
-        campaign,
-        email: String(data.get('email') || '').trim().toLowerCase(),
-        callsign: String(data.get('callsign') || '').trim(),
-        role: submittedRole,
-        consent: data.get('consent') === 'on',
-        website: '',
-        privacyVersion: '2026-09-05',
-      }),
-    });
-    if (!response.ok) throw new Error('signup unavailable');
+    const email = String(data.get('email') || '').trim().toLowerCase();
+    window.sessionStorage.setItem('afterhours.pending-email.v2', email);
+    window.sessionStorage.setItem('afterhours.pending-role.v2', submittedRole);
     form.classList.add('is-success');
-    if (formStatus) formStatus.textContent = 'You’re on the roster. Watch your inbox for the city signal.';
+    if (formStatus) formStatus.textContent = 'Signal ready. Opening your role studio…';
     const receipt = form.querySelector<HTMLElement>('[data-signup-receipt]');
     const receiptCallsign = form.querySelector<HTMLElement>('[data-receipt-callsign]');
     const receiptRole = form.querySelector<HTMLElement>('[data-receipt-role]');
     if (receiptCallsign) receiptCallsign.textContent = String(data.get('callsign') || '').trim() || 'NIGHT CITIZEN';
-    if (receiptRole) receiptRole.textContent = `${roles[submittedRole].title.toUpperCase()} // FOUNDING ROSTER`;
+    if (receiptRole) receiptRole.textContent = `${roles[submittedRole].title.toUpperCase()} // VERIFIED SHIFT`;
     if (receipt) {
       receipt.hidden = false;
       receipt.focus();
@@ -480,10 +444,10 @@ form?.addEventListener('submit', async (event) => {
     updateSignupProgress();
     void track('signup_completed', { role: submittedRole });
     writeGuideStage('logo');
-    window.setTimeout(showLandingGuide, 120);
+    window.setTimeout(() => window.location.assign(gameDestination()), 420);
   } catch {
     form.classList.add('has-error');
-    if (formStatus) formStatus.textContent = 'The roster link is offline right now. Please try again in a moment.';
+    if (formStatus) formStatus.textContent = 'This browser could not preserve the handoff. Open the role signal directly.';
   } finally {
     restoreRoleChangingControls();
     form.classList.remove('is-loading');

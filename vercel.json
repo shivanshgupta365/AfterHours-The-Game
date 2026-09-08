@@ -1,8 +1,23 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+      "source": "/",
+      "destination": "/upstream/marketing/index.html"
+    },
+    { "source": "/poster", "destination": "/upstream/marketing/poster.html" },
+    { "source": "/login", "destination": "/app.html" },
+    { "source": "/auth/callback", "destination": "/app.html" },
+    { "source": "/guide", "destination": "/app.html" },
+    { "source": "/lobby", "destination": "/app.html" },
+    { "source": "/game", "destination": "/app.html" },
+    { "source": "/claim/:token", "destination": "/app.html" },
+    { "source": "/operator/:slug", "destination": "/app.html" },
+    { "source": "/store", "destination": "/app.html" },
+    { "source": "/admin", "destination": "/app.html" },
+    { "source": "/privacy", "destination": "/app.html" },
+    { "source": "/terms", "destination": "/app.html" },
+    { "source": "/refund", "destination": "/app.html" },
+    { "source": "/moderation", "destination": "/app.html" },
+    { "source": "/play", "destination": "/app.html" }
   ]
 }

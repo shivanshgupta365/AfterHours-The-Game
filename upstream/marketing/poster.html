@@ -14,13 +14,13 @@
       property="og:description"
       content="Three city states. Five civic roles. One shared night shift."
     />
-    <meta property="og:url" content="https://afterhours-night-shift.vercel.app/poster" />
-    <meta property="og:image" content="https://afterhours-night-shift.vercel.app/og-card.png" />
+    <meta property="og:url" content="https://afterhours-dun.vercel.app/poster" />
+    <meta property="og:image" content="https://afterhours-dun.vercel.app/brand/afterhours-og-card.svg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <link rel="canonical" href="https://afterhours-night-shift.vercel.app/poster" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/src/interactive-poster.css" />
+    <link rel="canonical" href="https://afterhours-dun.vercel.app/poster" />
+    <link rel="icon" href="/brand/afterhours-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/upstream/marketing/src/interactive-poster.css" />
     <title>AFTERHOURS — Interactive City Signal</title>
   </head>
   <body>
@@ -43,8 +43,8 @@
           <a
             class="poster-game-cta"
             id="poster-game-cta"
-            href="https://afterhours-dun.vercel.app"
-            aria-label="Try the AFTERHOURS game"
+            href="/login?next=%2Flobby"
+            aria-label="Claim this character and enter AFTERHOURS"
             hidden
           >
             <span class="poster-game-cta__long">Try the game out</span>
@@ -69,8 +69,8 @@
             aria-label="Join the Architect founding waitlist"
           >
             <span>
-              <small>FOUNDING ROSTER // OPEN</small>
-              <strong id="poster-waitlist-role">Join the Architect waitlist</strong>
+              <small>ONE-USE CHARACTER SIGNAL // READY</small>
+              <strong id="poster-waitlist-role">Reveal the Architect signal</strong>
             </span>
             <i aria-hidden="true">↗</i>
           </a>
@@ -186,21 +186,21 @@
           <a
             class="studio-game-cta"
             id="studio-game-cta"
-            href="https://afterhours-dun.vercel.app"
-            aria-label="Enter the live AFTERHOURS game"
+            href="/login?next=%2Flobby"
+            aria-label="Claim this character and enter the live AFTERHOURS game"
             hidden
           >
             <small>CITY ACCESS // UNLOCKED</small>
-            <strong>Try the game out</strong>
-            <span>Enter the live night shift <b aria-hidden="true">↗</b></span>
+            <strong>Claim this character</strong>
+            <span>Verify account, then enter the night shift <b aria-hidden="true">↗</b></span>
           </a>
 
           <p class="studio-morph-status" id="studio-morph-status" aria-live="polite"></p>
         </main>
 
         <footer class="scan-studio__footer">
-          <a class="studio-destination" href="https://afterhours-night-shift.vercel.app/p/1">
-            <span><small>DIRECT POSTER SIGNAL</small>afterhours-night-shift.vercel.app/p/1</span>
+          <a class="studio-destination" id="studio-destination" href="/login?next=%2Flobby">
+            <span><small>ONE-USE CHARACTER SIGNAL // PREPARING</small>Tap the Civic Core to sign a claim</span>
             <b aria-hidden="true">→</b>
           </a>
 
@@ -221,6 +221,6 @@
       </noscript>
     </div>
 
-    <script type="module" src="/src/interactive-poster.ts"></script>
+    <script type="module" src="/upstream/marketing/src/interactive-poster.ts"></script>
   </body>
 </html>

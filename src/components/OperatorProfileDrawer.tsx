@@ -8,6 +8,7 @@ import {
   Activity,
   AlertTriangle,
   Cross,
+  EyeOff,
   Hexagon,
   LogOut,
   RadioTower,
@@ -33,8 +34,13 @@ export interface OperatorProfileDrawerProps {
   activeCharacterKey?: string;
   characterOptions?: readonly CharacterProfileOption[];
   profileUrl?: string;
+  profileSlug?: string;
+  roomPreference?: number;
   onChange: (profile: OperatorProfile) => void;
   onCharacterChange?: (characterKey: string) => void;
+  onProfileSlugChange?: (slug: string) => void;
+  onRoomPreferenceChange?: (sessionId: number) => void;
+  onUnpublishProfile?: () => Promise<void>;
   onSave: () => void;
   onCancel: () => void;
   onLeave: () => void;
@@ -72,8 +78,13 @@ export function OperatorProfileDrawer({
   activeCharacterKey,
   characterOptions = [],
   profileUrl,
+  profileSlug = '',
+  roomPreference = 0,
   onChange,
   onCharacterChange,
+  onProfileSlugChange,
+  onRoomPreferenceChange,
+  onUnpublishProfile,
   onSave,
   onCancel,
   onLeave,
@@ -172,6 +183,22 @@ export function OperatorProfileDrawer({
         />
       </label>
 
+      <label className="ah-profile-field" htmlFor="operator-profile-slug">
+        <span>Public signal name</span>
+        <input
+          id="operator-profile-slug"
+          type="text"
+          minLength={3}
+          maxLength={32}
+          pattern="[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])?"
+          disabled={saving || leaving || confirmLeave}
+          value={profileSlug}
+          onChange={event => onProfileSlugChange?.(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+          aria-describedby="operator-profile-slug-help"
+        />
+        <small id="operator-profile-slug-help">Used only in your permanent privacy-safe profile URL.</small>
+      </label>
+
       <label className="ah-profile-field" htmlFor="operator-character">
         <span>Character · role synchronized</span>
         <select
@@ -184,6 +211,21 @@ export function OperatorProfileDrawer({
             <option key={character.key} value={character.key}>
               {character.label} · {character.role}
             </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="ah-profile-field" htmlFor="operator-room-preference">
+        <span>Preferred future room</span>
+        <select
+          id="operator-room-preference"
+          value={roomPreference}
+          disabled={saving || leaving || confirmLeave || !onRoomPreferenceChange}
+          onChange={event => onRoomPreferenceChange?.(Number(event.target.value))}
+        >
+          <option value={0}>Automatic · least full</option>
+          {Array.from({ length: 5 }, (_, index) => (
+            <option key={index + 1} value={index + 1}>Night Shift {String(index + 1).padStart(2, '0')}</option>
           ))}
         </select>
       </label>
@@ -244,10 +286,17 @@ export function OperatorProfileDrawer({
       </div>
 
       {profileUrl ? (
-        <a className="ah-profile-personal-qr" href={profileUrl} target="_blank" rel="noreferrer">
-          {profileQr ? <img src={profileQr} alt={`Personal QR for ${profile.callsign}`} /> : null}
-          <span><strong>Personal operator QR</strong><small>Open your privacy-safe public profile</small></span>
-        </a>
+        <div className="ah-profile-public-signal">
+          <a className="ah-profile-personal-qr" href={profileUrl} target="_blank" rel="noreferrer">
+            {profileQr ? <img src={profileQr} alt={`Personal QR for ${profile.callsign}`} /> : null}
+            <span><strong>Personal operator QR</strong><small>Open your privacy-safe public profile</small></span>
+          </a>
+          {onUnpublishProfile ? (
+            <button type="button" onClick={() => void onUnpublishProfile()} disabled={saving || leaving}>
+              <EyeOff size={13} aria-hidden="true" /> Unpublish public signal
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {economy ? (

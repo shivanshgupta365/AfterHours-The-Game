@@ -159,7 +159,7 @@
     transform-origin: left;
   }
 
-  .brand { display: inline-flex; align-items: center; gap: 0.7rem; width: max-content; }
+  .brand { display: inline-flex; min-height: 44px; align-items: center; gap: 0.7rem; width: max-content; }
   .brand__mark {
     display: grid;
     place-items: center;

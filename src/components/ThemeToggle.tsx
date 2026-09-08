@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
-type ThemePreference = 'dark' | 'light' | 'system';
+export type ThemePreference = 'dark' | 'light' | 'system';
 
 const STORAGE_KEY = 'afterhours-theme';
 
@@ -19,14 +19,23 @@ function resolvedTheme(preference: ThemePreference) {
     : 'dark';
 }
 
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
-  const [preference, setPreference] = useState<ThemePreference>(storedTheme);
-  const [theme, setTheme] = useState(() => resolvedTheme(preference));
+export function ThemeToggle({
+  compact = false,
+  preference,
+  onPreferenceChange,
+}: {
+  compact?: boolean;
+  preference?: ThemePreference;
+  onPreferenceChange?: (preference: ThemePreference) => void;
+}) {
+  const [localPreference, setLocalPreference] = useState<ThemePreference>(storedTheme);
+  const activePreference = preference ?? localPreference;
+  const [theme, setTheme] = useState(() => resolvedTheme(activePreference));
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: light)');
     const apply = () => {
-      const next = resolvedTheme(preference);
+      const next = resolvedTheme(activePreference);
       document.documentElement.dataset.theme = next;
       document.documentElement.style.colorScheme = next;
       setTheme(next);
@@ -34,12 +43,13 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [preference]);
+  }, [activePreference]);
 
   function toggleTheme() {
     const next: ThemePreference = theme === 'dark' ? 'light' : 'dark';
     window.localStorage.setItem(STORAGE_KEY, next);
-    setPreference(next);
+    setLocalPreference(next);
+    onPreferenceChange?.(next);
   }
 
   return (

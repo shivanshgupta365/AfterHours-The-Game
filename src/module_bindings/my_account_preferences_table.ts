@@ -16,4 +16,5 @@ export default __t.row({
   guideStep: __t.u8().name("guide_step"),
   guideCompleted: __t.bool().name("guide_completed"),
   updatedAt: __t.timestamp().name("updated_at"),
+  roomPreference: __t.u8().name("room_preference"),
 });

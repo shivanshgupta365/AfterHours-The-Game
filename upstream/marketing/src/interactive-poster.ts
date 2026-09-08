@@ -4,6 +4,8 @@ import '@fontsource/space-grotesk/latin-400.css';
 import '@fontsource/space-grotesk/latin-700.css';
 import * as d3 from 'd3';
 import QRCode from 'qrcode';
+import { DbConnection, type ErrorContext } from '../../../src/module_bindings';
+import { readStoredToken, storeToken } from '../../../src/session';
 import { GuidedTour, readGuideStage, writeGuideStage } from './guided-tour';
 
 type Shift = 'dusk' | 'deep' | 'dawn';
@@ -104,8 +106,9 @@ interface MorphModule {
 }
 
 const CAMPAIGN = 'poster-launch-v1';
-const QR_DESTINATION_URL = 'https://afterhours-night-shift.vercel.app/p/1';
-const POSTER_SHARE_URL = 'https://afterhours-night-shift.vercel.app/poster';
+const SPACETIMEDB_HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
+const SPACETIMEDB_DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'afterhours';
+const POSTER_SHARE_URL = new URL('/poster', window.location.origin).toString();
 const QR_FIELD_ORIGIN = 60;
 const QR_FIELD_SIZE = 600;
 const QR_QUIET_ZONE = 4;
@@ -270,6 +273,7 @@ const studioRoleInputs = Array.from(document.querySelectorAll<HTMLInputElement>(
 const shareButton = required<HTMLButtonElement>('#share-poster');
 const posterGameLink = required<HTMLAnchorElement>('#poster-game-cta');
 const studioGameLink = required<HTMLAnchorElement>('#studio-game-cta');
+const studioDestination = required<HTMLAnchorElement>('#studio-destination');
 const waitlistLink = required<HTMLAnchorElement>('#poster-waitlist');
 const waitlistRoleLabel = required<HTMLElement>('#poster-waitlist-role');
 const corePrompt = required<HTMLElement>('.scene-instruction');
@@ -304,6 +308,8 @@ let statusTimer = 0;
 let revealInProgress = false;
 let revealRevision = 0;
 let historyClosePending = false;
+let qrDestinationUrl = new URL('/login', window.location.origin).toString();
+let currentClaimToken = '';
 
 const STUDIO_HISTORY_KEY = 'afterhoursSignalStudio';
 
@@ -316,19 +322,116 @@ const motion = {
 
 const emittedEvents = new Set<PosterEvent>();
 const sessionId = getSessionId();
-const morphModules = createMorphModules();
-const moduleSelection = d3
-  .select(moduleField)
-  .selectAll<SVGPathElement, MorphModule>('path')
-  .data(morphModules, (datum) => datum.id)
-  .join('path')
-  .attr('class', 'morph-module')
-  .attr('d', (datum) => datum.qrPath)
-  .attr('fill', roleProfiles[selectedStudioRole].palette.dark)
-  .attr('stroke', 'none')
-  .attr('stroke-width', 0)
-  .attr('stroke-linejoin', 'round');
+let morphModules = createMorphModules();
+let moduleSelection = bindMorphModules();
 const plateSelection = d3.select(morphPlate);
+let posterConnection: Promise<DbConnection> | null = null;
+
+function bindMorphModules() {
+  return d3
+    .select(moduleField)
+    .selectAll<SVGPathElement, MorphModule>('path')
+    .data(morphModules, (datum) => datum.id)
+    .join('path')
+    .attr('class', 'morph-module')
+    .attr('d', (datum) => datum.qrPath)
+    .attr('fill', roleProfiles[selectedStudioRole].palette.dark)
+    .attr('stroke', 'none')
+    .attr('stroke-width', 0)
+    .attr('stroke-linejoin', 'round');
+}
+
+function randomClaimToken(): string {
+  const bytes = new Uint8Array(32);
+  window.crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function connectPoster(): Promise<DbConnection> {
+  if (posterConnection) return posterConnection;
+  posterConnection = new Promise<DbConnection>((resolve, reject) => {
+    let settled = false;
+    const timeout = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      posterConnection = null;
+      reject(new Error('The signed city link timed out.'));
+    }, 10_000);
+
+    DbConnection.builder()
+      .withUri(SPACETIMEDB_HOST)
+      .withDatabaseName(SPACETIMEDB_DB_NAME)
+      .withToken(readStoredToken())
+      .onConnect((connection, _identity, token) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (token) storeToken(token);
+        resolve(connection);
+      })
+      .onConnectError((_context: ErrorContext, error: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        posterConnection = null;
+        reject(error);
+      })
+      .build();
+  });
+  return posterConnection;
+}
+
+function claimUrl(token: string): string {
+  const url = new URL(`/claim/${encodeURIComponent(token)}`, window.location.origin);
+  url.searchParams.set('role', selectedStudioRole);
+  url.searchParams.set('shift', state.shift);
+  url.searchParams.set('grid', state.grid);
+  url.searchParams.set('pressure', state.pressure);
+  const source = new URLSearchParams(window.location.search);
+  url.searchParams.set('c', source.get('c') || CAMPAIGN);
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
+    const value = source.get(key);
+    if (value) url.searchParams.set(key, value.slice(0, 100));
+  }
+  return url.toString();
+}
+
+async function refreshSignedClaim(): Promise<void> {
+  const connection = await connectPoster();
+  const previousToken = currentClaimToken;
+  const token = randomClaimToken();
+  await connection.reducers.issueQrClaim({
+    token,
+    characterKey: roleCharacterKey(selectedStudioRole),
+  });
+  if (previousToken) {
+    void connection.reducers.revokeQrClaim({ token: previousToken }).catch(() => undefined);
+  }
+  currentClaimToken = token;
+  qrDestinationUrl = claimUrl(token);
+  morphModules = createMorphModules();
+  moduleSelection = bindMorphModules();
+  posterGameLink.href = qrDestinationUrl;
+  studioGameLink.href = qrDestinationUrl;
+  studioDestination.href = qrDestinationUrl;
+  const destinationText = studioDestination.querySelector<HTMLElement>('span');
+  if (destinationText) {
+    destinationText.innerHTML = `<small>ONE-USE CHARACTER SIGNAL // 15 MIN</small>${window.location.host}/claim/${token.slice(0, 8)}…`;
+  }
+}
+
+function roleCharacterKey(role: CivicRole): string {
+  return {
+    architect: 'architect',
+    cultivator: 'cultivator',
+    engineer: 'systems-engineer',
+    operator: 'grid-operator',
+    medic: 'civic-medic',
+  }[role];
+}
 
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -894,7 +997,7 @@ function createRoleTargets(role: CivicRole, count: number): MorphTarget[] {
 }
 
 function createMorphModules(): MorphModule[] {
-  const qrCode = QRCode.create(QR_DESTINATION_URL, { errorCorrectionLevel: 'H' });
+  const qrCode = QRCode.create(qrDestinationUrl, { errorCorrectionLevel: 'H' });
   const matrixSize = qrCode.modules.size;
   const moduleSize = QR_FIELD_SIZE / (matrixSize + QR_QUIET_ZONE * 2);
   const darkModules: Array<{
@@ -978,7 +1081,7 @@ function updateMorphLabels(): void {
     : 'Scannable QR code for the AFTERHOURS poster';
   morphDescription.textContent = sculptureVisible
     ? `A procedural isometric ${profile.object}; tap to return every module to the flat QR code.`
-    : `A flat high-contrast QR code that opens ${QR_DESTINATION_URL} and can transform into ${profile.object}.`;
+    : `A flat high-contrast one-use character signal that opens ${qrDestinationUrl} and can transform into ${profile.object}.`;
 }
 
 function syncGameLinks(): void {
@@ -1544,19 +1647,11 @@ function updateStateUi(): void {
 }
 
 function updateDisplayUrl(): void {
-  const rosterUrl = new URL('/', window.location.origin);
-  rosterUrl.searchParams.set('c', CAMPAIGN);
-  rosterUrl.searchParams.set('utm_source', 'interactive_poster');
-  rosterUrl.searchParams.set('utm_medium', 'cta');
-  rosterUrl.searchParams.set('utm_campaign', 'afterhours_launch');
-  rosterUrl.searchParams.set('utm_content', 'poster_hero');
-  rosterUrl.searchParams.set('role', selectedStudioRole);
-  rosterUrl.hash = 'join';
-  waitlistLink.href = rosterUrl.toString();
-  waitlistRoleLabel.textContent = `Join the ${roleProfiles[selectedStudioRole].label} waitlist`;
+  waitlistLink.href = '#signal';
+  waitlistRoleLabel.textContent = `Reveal the ${roleProfiles[selectedStudioRole].label} signal`;
   waitlistLink.setAttribute(
     'aria-label',
-    `Join the ${roleProfiles[selectedStudioRole].label} founding waitlist`,
+    `Reveal a one-use ${roleProfiles[selectedStudioRole].label} character signal`,
   );
 
   if (!/^https?:$/.test(window.location.protocol)) return;
@@ -1618,8 +1713,8 @@ function showPosterGuide(): void {
     posterGuide.show({
       target: waitlistLink,
       step: 'STEP 1 OF 4',
-      title: 'Join the founding roster',
-      body: 'Tap “Join the Architect waitlist.” After registration, the A signal will bring you back here.',
+      title: 'Choose your role signal',
+      body: 'Tap the role signal, then scan or open its one-use character claim.',
       placement: 'right',
       scrollIntoView: false,
     });
@@ -1719,6 +1814,16 @@ async function revealSignal(pushHistory = true): Promise<void> {
   if (revealInProgress || qrDialog.open) return;
   const revision = ++revealRevision;
   revealInProgress = true;
+  studioMorphStatus.textContent = 'Signing a one-use character signal…';
+  try {
+    await refreshSignedClaim();
+  } catch {
+    revealInProgress = false;
+    studioMorphStatus.textContent = '';
+    showStatus('The secure character signal is unavailable. Please try again.');
+    return;
+  }
+  if (revision !== revealRevision) return;
   if (pushHistory) pushStudioHistory();
   studioMode = 'qr';
   await renderMorph(true, false);
@@ -1750,7 +1855,12 @@ function handleStudioRoleChange(event: Event): void {
   updateStudioRoleUi();
   updateDisplayUrl();
   trackPoster('poster_midpoint');
-  void renderMorph();
+  studioMorphStatus.textContent = 'Signing the updated character signal…';
+  void refreshSignedClaim()
+    .then(() => renderMorph())
+    .catch(() => {
+      studioMorphStatus.textContent = 'The secure character signal could not be updated. Choose the role again to retry.';
+    });
 }
 
 function showStatus(message: string): void {
@@ -1838,14 +1948,16 @@ cityTrigger.addEventListener('click', (event) => {
 });
 
 shareButton.addEventListener('click', () => void sharePoster());
-waitlistLink.addEventListener('click', () => {
-  writeGuideStage('waitlist');
+waitlistLink.addEventListener('click', (event) => {
+  event.preventDefault();
+  writeGuideStage('core');
   posterGuide.hide();
   trackPoster('cta_clicked', {
     role: selectedStudioRole,
     placement: 'hero',
     destination: 'waitlist',
   });
+  void revealSignal();
 });
 studioShareButton.addEventListener('click', () => void sharePoster());
 studioBackButton.addEventListener('click', returnToPoster);

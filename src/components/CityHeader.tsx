@@ -1,7 +1,7 @@
 import { ChevronDown, Cross, Hexagon, Radio, Waves } from 'lucide-react';
 import type { HudMetric, OperatorEconomyView, OperatorProfile } from './types';
 import { BrandLockup } from './BrandLockup';
-import { ThemeToggle } from './ThemeToggle';
+import { ThemeToggle, type ThemePreference } from './ThemeToggle';
 
 export interface CityHeaderProps {
   cycleLabel: string;
@@ -13,6 +13,8 @@ export interface CityHeaderProps {
   characterLabel?: string;
   profileOpen: boolean;
   onToggleProfile: () => void;
+  themePreference?: ThemePreference;
+  onThemePreferenceChange?: (preference: ThemePreference) => void;
 }
 
 function titleRole(role: OperatorProfile['role']) {
@@ -55,6 +57,8 @@ export function CityHeader({
   characterLabel,
   profileOpen,
   onToggleProfile,
+  themePreference,
+  onThemePreferenceChange,
 }: CityHeaderProps) {
   return (
     <header className="ah-city-header">
@@ -90,7 +94,11 @@ export function CityHeader({
       </dl>
 
       <div className="ah-city-tools">
-        <ThemeToggle compact />
+        <ThemeToggle
+          compact
+          preference={themePreference}
+          onPreferenceChange={onThemePreferenceChange}
+        />
         <button
           className="ah-profile-chip"
           type="button"

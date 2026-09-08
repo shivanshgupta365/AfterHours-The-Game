@@ -35,6 +35,7 @@ export const AccountPreferences = __t.object("AccountPreferences", {
   guideStep: __t.u8(),
   guideCompleted: __t.bool(),
   updatedAt: __t.timestamp(),
+  roomPreference: __t.u8(),
 });
 export type AccountPreferences = __Infer<typeof AccountPreferences>;
 

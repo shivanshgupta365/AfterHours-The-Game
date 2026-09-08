@@ -1,130 +1,85 @@
-# AFTERHOURS
+# AFTERHOURS V2
 
-AFTERHOURS is a persistent, real-time civic survival game. Every player joins the same 19-hex city, stewards one production district, receives one civic move per 10-minute world tick, and trades resources without pausing the simulation.
+AFTERHOURS is a persistent, real-time civic survival game. Operators choose a role through the floating-city campaign and one-use QR signal, verify an account, join one of five shared cities, make one useful move, and return later to the consequences.
 
-This repository is a playable P0/P1 vertical slice built with React, TypeScript, and SpacetimeDB 2.10.
+This is the private unified product repository. It combines the authorized Samarth marketing experience with the existing React/SpacetimeDB game while keeping SpacetimeDB as the only gameplay authority.
 
-## What is playable
+## Product surfaces
 
-- Persistent 19-hex shared city with live population, food, power, stability, and blackout state
-- Server-derived player identity, callsign, online presence, home district, and inventory
-- New operators receive a $50 USD starting balance; returning balances persist unchanged
-- Expanded Living Night City diorama with rain, wet streets, district lighting, and persistent structures
-- Tactical and street-level inspection views in one WebGL scene; press `E` to switch and use `WASD` within the selected district
-- Persistent operator personalization for callsign, civic role, suit signal color, and crest
-- One civic move per world tick, enforced on the server
-- Shelter, Farm, Reactor, Medbay, and Defense construction with resource costs
-- Repair, feed, power, defend, sabotage, and a 15-minute cooperative blackout-recovery window
-- Deterministic 10-minute world ticks and 12-minute two-dice resource pulses
-- Atomic player-to-player trading with escrow, acceptance, cancellation, expiry, and cooldowns
-- Private server-authored event journal exposed only through an identity-scoped admin view
-- Password-gated admin access validated inside SpacetimeDB, with an 8-hour grant and failed-attempt lockout
-- Offline progression and an accurate “While you were gone” return briefing
-- Responsive control-room UI with keyboard-accessible controls
+- `/` — original floating-city landing and role selector
+- `/poster` — original interactive city/QR studio, now issuing server-authoritative 15-minute character claims
+- `/login` and `/auth/callback` — verified Supabase email authentication
+- `/guide` — interactive account-synced field guide, designed to open in a new tab
+- `/lobby` — five live sessions, secure invites, queueing, and gated global chat
+- `/game` — persistent city simulation and in-map drawers
+- `/claim/:token` — one-use character claim and equip flow
+- `/operator/:slug` — privacy-safe public operator profile and permanent QR destination
+- `/store` — balanced premium character sidegrades with optional Dodo checkout
+- `/admin` — two-account, password-verifier-gated operations and analytics
+- `/privacy`, `/terms`, `/refund`, and `/moderation` — product policies and controls
 
-## Run locally
+## Implemented V2 capabilities
 
-Requirements:
+- Five persistent sessions with 19 districts and ten unique concurrent operators each
+- Least-full assignment, sticky/account room preference, crew invites, multi-tab deduplication, and a queue for operator 51
+- Five free role characters and five premium alternatives, each with a server-enforced `+10%` capability and matching `-10%` trade-off
+- Signed, hashed, single-use QR claims with a 15-minute expiry and replay/rate controls
+- Callsign, character, suit, crest, public slug, permanent personal QR, room preference, and dark/light/system account preferences
+- Three deterministic hint charges with independent one-hour refill schedules
+- Verified/profile-complete/admitted global chat with rate limits, retention, report, mute, and admin moderation
+- Hashed two-email admin policy, password verifier, lockout, eight-hour grant expiry, immutable audit events, and 15-minute or three-day player locks
+- Server-bound Dodo catalog, checkout attempts, idempotent receipts, refund/dispute revocation, and account-deletion race protection
+- Landing/lobby-only provider-neutral ads; `/game` remains ad-free
+- Privacy-safe analytics, structured client errors, release metadata, policy pages, consent, and confirmed account deletion
+- Mobile map zoom/pan/reset/Fit, responsive objective/district overlays, proportional header metrics, and in-context swipe/keyboard drawers
 
-- Node.js 22.12 or newer
-- SpacetimeDB CLI 2.10.x
+## Authority and privacy
 
-Install dependencies:
+React reads data only through public catalog rows and sender-scoped SpacetimeDB views. The client submits intent; reducers derive authorization from `ctx.sender`, validate state atomically, and do not trust client-supplied ownership, prices, roles, or identities.
+
+Supabase is used only for verified account authentication. Gameplay, profiles, sessions, chat, hints, entitlements, moderation, and analytics remain in SpacetimeDB. Emails, full identities, payment identifiers, integration secrets, and raw admin data are private.
+
+## Local development
+
+Requirements: Node.js 22.12+ and SpacetimeDB CLI 2.10.x.
 
 ```bash
-npm install
-npm --prefix spacetimedb install
-```
-
-Start the local database in terminal 1:
-
-```bash
+npm ci
+npm --prefix spacetimedb ci
 spacetime start
-```
-
-Publish the game module and regenerate the typed client bindings in terminal 2:
-
-```bash
 npm run spacetime:publish:local
 npm run generate
-```
-
-Start the web client:
-
-```bash
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). To simulate two independent players on one machine, open one session at `localhost:5173` and another at `127.0.0.1:5173`.
+Copy `.env.example` to `.env.local`. Configure a local Supabase project for account flows, or use public marketing routes while auth remains unavailable. Dodo, ads, and optional Gemini moderation default off.
 
-## Build and verify
-
-```bash
-npm run check
-npm run build
-spacetime build
-```
-
-Useful runtime checks:
+## Verification
 
 ```bash
-spacetime sql afterhours "SELECT * FROM world" --server local
-spacetime sql afterhours "SELECT * FROM tile" --server local
-spacetime logs afterhours -n 100 --server local
+npm run verify
+spacetime build -p spacetimedb
+node qa/v2-route-integration-smoke.mjs
+node qa/open-source-dependency-audit.mjs
 ```
 
-The verified behavior matrix is in [QA.md](./QA.md).
+The V2 suite covers route wiring, OIDC boundaries, private data scope, five-room rules, characters, QR claims, hints, chat, admin grants, both moderation durations, commerce replay/refunds, account deletion, and dependency licenses. The historical V1 smoke scripts target old globally public bindings and are not V2 release evidence.
 
-## Architecture
+See `qa/v2-requirements-traceability.md`, `qa/v2-browser-scenarios.md`, and `docs/RELEASE_RUNBOOK.md` for the evidence matrix and release gates.
 
-```text
-React UI
-  ├─ subscribes to public game tables
-  └─ calls typed reducers for player intent
-          │
-          ▼
-SpacetimeDB authoritative module
-  ├─ validates identity, resources, cooldowns, and one-move rule
-  ├─ validates admin unlocks server-side and keeps the raw event journal private
-  ├─ commits each action as one atomic transaction
-  ├─ runs private 10m Tick, 12m Pulse, and exact one-shot 15m blackout-expiry schedules
-  └─ replicates public game rows broadly and protected event rows only to an authorized admin identity
-```
+## Deployment safety
 
-There is no trusted game state in React. The client sends intent; reducers decide whether it is legal. Randomness and time come only from the SpacetimeDB reducer context, so simulation results stay authoritative and reproducible.
+V2 must be published to a separate staging SpacetimeDB database and Vercel preview first. Production promotion requires:
 
-Core server code lives in `spacetimedb/src/index.ts`. The client integration is in `src/App.tsx`, reusable UI is in `src/components`, the 3D experience is in `src/experience`, and generated bindings are in `src/module_bindings`.
+1. Supabase callback/JWKS and verified-email proof.
+2. A rotated admin policy for exactly two configured email hashes.
+3. A real 50-client/51st-client staging soak.
+4. Authenticated desktop/mobile, keyboard, reduced-motion, and light/dark browser acceptance.
+5. Dodo test-mode signed-webhook replay/refund proof before enabling checkout.
+6. Schema backup, migration rehearsal, and rollback verification.
 
-## Game loop
+Do not publish with `--delete-data=always`. Keep Dodo, Supabase service-role, Spacetime service, admin, and ad-network secrets out of browser variables and source.
 
-1. Join and receive a home production district plus a starter cache.
-2. Spend one move to build infrastructure or stabilize the shared city.
-3. Resource pulses reward stewards whose district number matches the dice total.
-4. Trade missing resources through the escrowed night market.
-5. Coordinate around scarcity and blackouts before population and stability collapse.
-6. Return later and receive a summary limited to what happened while offline.
+## Provenance
 
-## Deployment
-
-Publish the authoritative module to SpacetimeDB Maincloud:
-
-```bash
-spacetime login
-npm run spacetime:publish
-```
-
-Then build the frontend with:
-
-```bash
-VITE_SPACETIMEDB_HOST=wss://maincloud.spacetimedb.com \
-VITE_SPACETIMEDB_DB_NAME=afterhours \
-npm run build
-```
-
-Deploy `dist/` to any static host. Keep database mutations in reducers; never add a direct write path from the client.
-
-## AI engineer track
-
-The shipped slice establishes the safe simulation boundary the AI layer needs. The next AI work is not “put an LLM in the reducer.” It is an external director and evaluation service that proposes bounded incidents, forecasts collapse risk, powers believable civic briefings, and stress-tests balance; every proposal must still pass deterministic reducer validation.
-
-See [AI_ENGINEERING.md](./AI_ENGINEERING.md) for the implementation sequence, contracts, metrics, and interview/demo narrative.
+The original marketing history and source are retained under `upstream/marketing/`. Authorization and import details are documented in `docs/SOURCE_PROVENANCE.md`. The earlier prototype server was intentionally excluded so it cannot compete with the authoritative SpacetimeDB simulation.

@@ -35,11 +35,18 @@ function relativeTime(date: Date, now: number) {
 }
 
 function kickRemainingLabel(date: Date, now: number) {
-  const seconds = Math.min(
-    15 * 60,
-    Math.max(0, Math.ceil((date.getTime() - now) / 1_000)),
-  );
+  const seconds = Math.max(0, Math.ceil((date.getTime() - now) / 1_000));
   if (seconds === 0) return 'lock expired';
+  if (seconds >= 24 * 60 * 60) {
+    const days = Math.floor(seconds / (24 * 60 * 60));
+    const hours = Math.floor((seconds % (24 * 60 * 60)) / 3600);
+    return `locked ${days}d ${hours}h`;
+  }
+  if (seconds >= 60 * 60) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return `locked ${hours}h ${minutes}m`;
+  }
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return `locked ${minutes}:${String(remainder).padStart(2, '0')}`;
@@ -115,6 +122,7 @@ export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMe
   const [kickPendingId, setKickPendingId] = useState<string>();
   const [kickFeedback, setKickFeedback] = useState<string>();
   const [kickError, setKickError] = useState<string>();
+  const [kickDuration, setKickDuration] = useState<'temporary' | 'extended'>('temporary');
   const kickDialogRef = useRef<HTMLElement>(null);
   const kickPriorFocusRef = useRef<HTMLElement | null>(null);
 
@@ -289,9 +297,9 @@ export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMe
     setKickError(undefined);
     setKickFeedback(undefined);
     try {
-      await kickPlayer({ playerIdentity: target.identity });
+      await kickPlayer({ playerIdentity: target.identity, duration: kickDuration });
       setKickFeedback(
-        `${kickCandidate.displayName} was removed for 15 minutes. Their saved progress was preserved.`,
+        `${kickCandidate.displayName} was removed for ${kickDuration === 'extended' ? '3 days' : '15 minutes'}. Their saved progress was preserved.`,
       );
       setKickCandidate(undefined);
     } catch (error) {
@@ -373,6 +381,7 @@ export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMe
                 kickPendingId={kickPendingId}
                 onKickRequest={operator => {
                   setKickError(undefined);
+                  setKickDuration('temporary');
                   setKickCandidate(operator);
                 }}
               />
@@ -399,9 +408,32 @@ export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMe
                   <h2 id="kick-player-title">Kick {kickCandidate.displayName}?</h2>
                   <span id="kick-player-description">
                     This immediately releases their live slot and blocks re-entry
-                    for 15 minutes. Their operator, City Credits, reserves, buildings and
+                    for the selected duration. Their operator, City Credits, reserves, buildings and
                     long-term progress will not be deleted.
                   </span>
+                  <fieldset className="ah-admin-kick-duration">
+                    <legend>Re-entry lock</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name="kick-duration"
+                        value="temporary"
+                        checked={kickDuration === 'temporary'}
+                        onChange={() => setKickDuration('temporary')}
+                      />
+                      <span><b>15 minutes</b><small>Immediate cool-off</small></span>
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="kick-duration"
+                        value="extended"
+                        checked={kickDuration === 'extended'}
+                        onChange={() => setKickDuration('extended')}
+                      />
+                      <span><b>3 days</b><small>Extended safety lock</small></span>
+                    </label>
+                  </fieldset>
                   {kickError ? <strong role="alert">{kickError}</strong> : null}
                   <div>
                     <button
@@ -422,7 +454,7 @@ export default function AdminPage({ metrics = [] }: { metrics?: readonly AdminMe
                       disabled={Boolean(kickPendingId)}
                     >
                       <UserMinus size={15} aria-hidden="true" />
-                      {kickPendingId ? 'Kicking…' : 'Kick player'}
+                      {kickPendingId ? 'Kicking…' : `Lock for ${kickDuration === 'extended' ? '3 days' : '15 minutes'}`}
                     </button>
                   </div>
                 </section>
