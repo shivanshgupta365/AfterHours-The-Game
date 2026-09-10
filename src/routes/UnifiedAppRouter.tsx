@@ -50,6 +50,8 @@ import {
   type CommunityMessage,
   type ThemePreference,
 } from '../components';
+import { applySignalRole } from '../lib/appearance';
+import { authMessage } from '../lib/supabase';
 import './unified-routes.css';
 
 export type CivicRole = 'architect' | 'cultivator' | 'engineer' | 'operator' | 'medic';
@@ -96,6 +98,14 @@ interface PreferenceBridge {
 }
 
 const PreferenceContext = createContext<PreferenceBridge>({});
+
+function SignalAppearanceSync() {
+  const location = useLocation();
+  useEffect(() => {
+    applySignalRole(location.search);
+  }, [location.search]);
+  return null;
+}
 
 interface RoleDefinition {
   id: CivicRole;
@@ -525,36 +535,57 @@ function LoginPage({ onRequestMagicLink }: { onRequestMagicLink?: (email: string
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [cooldown, setCooldown] = useState(() => {
+    try {
+      const until = Number(window.localStorage.getItem('afterhours.auth-cooldown.v2'));
+      return Number.isFinite(until) ? Math.max(0, Math.ceil((until - Date.now()) / 1_000)) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => setCooldown(value => Math.max(0, value - 1)), 1_000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+  function beginCooldown() {
+    setCooldown(60);
+    try {
+      window.localStorage.setItem('afterhours.auth-cooldown.v2', String(Date.now() + 60_000));
+    } catch {
+      // Server rate limits remain authoritative when local storage is disabled.
+    }
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!email.trim() || !onRequestMagicLink || pending) return;
+    if (!email.trim() || !onRequestMagicLink || pending || cooldown > 0) return;
     setPending(true);
     setError('');
     try {
       await onRequestMagicLink(email.trim(), destination, role);
       setSent(true);
-      try {
-        window.sessionStorage.removeItem('afterhours.pending-email.v2');
-        window.sessionStorage.removeItem('afterhours.pending-role.v2');
-      } catch {
-        // Disabled session storage only removes the convenience prefill.
-      }
+      beginCooldown();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'The secure sign-in link could not be sent.');
+      const message = authMessage(requestError);
+      setError(message);
+      if (message.includes('one minute')) beginCooldown();
     } finally {
       setPending(false);
     }
   }
   return (
-    <div className="v2-route v2-auth-route"><MarketingHeader /><main className="v2-auth-card"><LockKeyhole size={32} /><p className="v2-eyebrow">Verified operator access</p><h1>Secure your night shift.</h1><p>Accounts protect your city progress, character claims, personal QR, and room preference across devices.</p>{sent ? <div className="v2-auth-success" role="status"><Check size={20} /><div><strong>Check your email</strong><span>The confirmation link returns here and continues to {destination}.</span></div></div> : <form onSubmit={submit}><label htmlFor="operator-email">Email address</label><input id="operator-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="operator@example.com" /><button className="v2-button is-primary" type="submit" disabled={!onRequestMagicLink || pending}>{pending ? 'Sending…' : onRequestMagicLink ? 'Send secure link' : 'Authentication unavailable'} <Send size={17} /></button>{error ? <span className="v2-inline-error" role="alert">{error}</span> : null}</form>}<dl><div><dt>Selected role</dt><dd>{role}</dd></div><div><dt>Next stop</dt><dd>{destination}</dd></div></dl><button className="v2-text-button" type="button" onClick={() => navigate(-1)}><ChevronLeft size={16} /> Back</button></main></div>
+    <div className="v2-route v2-auth-route"><MarketingHeader /><main className="v2-auth-card"><LockKeyhole size={32} /><p className="v2-eyebrow">Verified operator access</p><h1>Secure your night shift.</h1><p>Accounts protect your city progress, character claims, personal QR, and room preference across devices.</p>{sent ? <div className="v2-auth-success" role="status"><Check size={20} /><div><strong>Check your email</strong><span>Open the newest confirmation link. It returns here and continues to {destination}.</span></div></div> : <form onSubmit={submit}><label htmlFor="operator-email">Email address</label><input id="operator-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="operator@example.com" /><button className="v2-button is-primary" type="submit" disabled={!onRequestMagicLink || pending || cooldown > 0}>{pending ? 'Sending…' : cooldown > 0 ? `Retry in ${cooldown}s` : onRequestMagicLink ? 'Send secure link' : 'Authentication unavailable'} <Send size={17} /></button>{error ? <span className="v2-inline-error" role="alert">{error}</span> : null}</form>}<dl><div><dt>Selected role</dt><dd>{role}</dd></div><div><dt>Next stop</dt><dd>{destination}</dd></div></dl><button className="v2-text-button" type="button" onClick={() => navigate(-1)}><ChevronLeft size={16} /> Back</button></main></div>
   );
 }
 
 function AuthCallbackPage() {
   const [search] = useSearchParams();
   const error = search.get('error_description') ?? search.get('error');
-  const detail = error ?? 'The authenticated Supabase callback handler is not mounted.';
-  return <div className="v2-route v2-status-route"><main><BrandLockup /><div className="is-error"><LockKeyhole size={34} /><p className="v2-eyebrow">Account handoff</p><h1>The signal was not accepted.</h1><p>{detail}</p><Link className="v2-button is-primary" to="/login">Try again</Link></div></main></div>;
+  const role = ROLES.some(item => item.id === search.get('role')) ? search.get('role')! : 'architect';
+  const next = safeInternalPath(search.get('next'));
+  const retry = `/login?${new URLSearchParams({ role, next }).toString()}`;
+  const detail = error ? authMessage(new Error(error)) : 'The secure account handoff is unavailable. Return to the city and request a fresh link.';
+  return <div className="v2-route v2-status-route"><main><BrandLockup /><div className="is-error"><LockKeyhole size={34} /><p className="v2-eyebrow">Account handoff</p><h1>The signal was not accepted.</h1><p>{detail}</p><div className="v2-status-actions"><Link className="v2-button is-primary" to={retry}>Request a fresh link</Link><Link className="v2-button" to="/">Return to the city</Link></div></div></main></div>;
 }
 
 function ClaimPage({
@@ -761,6 +792,7 @@ export function UnifiedAppRouter({
   return (
     <PreferenceContext.Provider value={{ themePreference, guideStep, guideCompleted, onThemePreferenceChange, onGuideProgress }}>
       <BrowserRouter>
+        <SignalAppearanceSync />
         <Routes>
         <Route path="/" element={<LandingPage ad={landingAd} />} />
         <Route path="/poster" element={<PosterPage onIssueClaim={onIssueClaim} />} />

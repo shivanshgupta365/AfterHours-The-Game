@@ -8,8 +8,8 @@ const appRoutes = new Set([
 ]);
 
 function routeHtml(pathname: string) {
-  if (pathname === '/') return '/upstream/marketing/index.html';
-  if (pathname === '/poster') return '/upstream/marketing/poster.html';
+  if (pathname === '/' || pathname === '/poster') return '/upstream/marketing/poster.html';
+  if (pathname === '/landing') return '/upstream/marketing/index.html';
   if (
     appRoutes.has(pathname) ||
     pathname.startsWith('/claim/') ||

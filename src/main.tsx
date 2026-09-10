@@ -5,11 +5,14 @@ import { SpacetimeDBProvider } from 'spacetimedb/react';
 import { ProductRuntime } from './ProductRuntime';
 import { DbConnection, type ErrorContext } from './module_bindings';
 import { captureClientError } from './lib/observability';
+import { applyStoredAppearance } from './lib/appearance';
 import { getVerifiedSession, supabase } from './lib/supabase';
 import { readStoredToken, storeToken } from './session';
 
 const HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
 const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'afterhours';
+
+applyStoredAppearance();
 
 function Root() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);

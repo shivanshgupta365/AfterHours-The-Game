@@ -24,7 +24,11 @@ const productRuntime = read('src/ProductRuntime.tsx');
 const runtime = `${main}\n${productRuntime}`;
 const game = read('src/App.tsx');
 const supabase = read('src/lib/supabase.ts');
+const appearance = read('src/lib/appearance.ts');
 const indexHtml = read('index.html');
+const viteConfig = read('vite.config.ts');
+const vercelConfig = read('vercel.json');
+const posterRuntime = read('upstream/marketing/src/interactive-poster.ts');
 const clientCss = walk(resolve(root, 'src'))
   .filter(path => extname(path) === '.css')
   .map(path => readFileSync(path, 'utf8'))
@@ -79,6 +83,13 @@ check(
   'ROUTER-MOUNT',
   /<UnifiedAppRouter\b/.test(runtime) && /<ProductRuntime\b/.test(main),
   'The unified SPA router is mounted through the application entrypoint.',
+);
+check(
+  'FLOATING-CITY-FIRST',
+  /pathname\s*===\s*['"]\/['"][^\n]*poster\.html/.test(viteConfig) &&
+    /"source"\s*:\s*"\/"[\s\S]{0,120}"destination"\s*:\s*"\/upstream\/marketing\/poster\.html"/.test(vercelConfig) &&
+    /shift:\s*oneOf\([^\n]+['"]dusk['"]\)/.test(posterRuntime),
+  'The floating-city signal opens first at / with the approved dusk/stable/critical composition.',
 );
 check(
   'MOBILE-ROOT-WIDTH',
@@ -239,6 +250,29 @@ check(
   'SUPABASE-PKCE',
   /flowType:\s*['"]pkce['"]/.test(supabase) && /email_confirmed_at|getVerifiedSession/.test(supabase),
   'Supabase client uses PKCE and exposes a verified-email session gate.',
+);
+check(
+  'SUPABASE-SINGLE-EXCHANGE',
+  /detectSessionInUrl:\s*false/.test(supabase) &&
+    /authCallbackPromise/.test(supabase) &&
+    /exchangeCodeForSession\(code\)/.test(supabase) &&
+    /verifyOtp\(\{[\s\S]{0,180}token_hash:\s*tokenHash/.test(supabase),
+  'Email callbacks perform one explicit PKCE exchange and also accept the documented token-hash confirmation flow.',
+);
+check(
+  'AUTH-CONTEXT-CONTINUITY',
+  /callback\.searchParams\.set\(['"]role['"]/.test(supabase) &&
+    /callback\.searchParams\.set\(['"]next['"]/.test(supabase) &&
+    /consumeAuthReturnPath\(callbackNext\)/.test(productRuntime),
+  'Role and safe next-route context survive the email handoff without relying only on one browser storage origin.',
+);
+check(
+  'PALETTE-CONTINUITY',
+  /applyStoredAppearance/.test(main) &&
+    /dataset\.signalRole/.test(appearance) &&
+    /return\s+['"]dark['"]/.test(appearance) &&
+    /data-signal-role/.test(clientCss),
+  'Unauthenticated screens default to the floating-city dark palette and retain the selected role accent.',
 );
 check(
   'SUPABASE-WIRED',

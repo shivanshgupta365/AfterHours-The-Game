@@ -2,8 +2,9 @@
   "rewrites": [
     {
       "source": "/",
-      "destination": "/upstream/marketing/index.html"
+      "destination": "/upstream/marketing/poster.html"
     },
+    { "source": "/landing", "destination": "/upstream/marketing/index.html" },
     { "source": "/poster", "destination": "/upstream/marketing/poster.html" },
     { "source": "/login", "destination": "/app.html" },
     { "source": "/auth/callback", "destination": "/app.html" },

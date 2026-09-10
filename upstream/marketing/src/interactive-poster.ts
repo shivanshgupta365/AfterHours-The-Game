@@ -452,7 +452,7 @@ function oneOf<T extends string>(value: string | null, options: readonly T[], fa
 function readInitialState(): CityState {
   const query = new URLSearchParams(window.location.search);
   return {
-    shift: oneOf(query.get('shift'), ['dusk', 'deep', 'dawn'] as const, 'deep'),
+    shift: oneOf(query.get('shift'), ['dusk', 'deep', 'dawn'] as const, 'dusk'),
     grid: oneOf(query.get('grid'), ['strained', 'stable', 'surplus'] as const, 'stable'),
     pressure: oneOf(query.get('pressure'), ['watch', 'critical', 'cascade'] as const, 'critical'),
   };

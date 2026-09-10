@@ -17,6 +17,7 @@ import {
   completeAuthCallback,
   consumeAuthReturnPath,
   getVerifiedSession,
+  authMessage,
   signInWithMagicLink,
   supabase,
 } from './lib/supabase';
@@ -75,6 +76,11 @@ function AuthCallbackController({
 }) {
   const started = useRef(false);
   const [error, setError] = useState('');
+  const callbackParams = new URLSearchParams(window.location.search);
+  const callbackRole = callbackParams.get('role') ?? 'architect';
+  const callbackNext = callbackParams.get('next') ?? '/lobby';
+  const retryParams = new URLSearchParams({ role: callbackRole, next: callbackNext });
+  const retryHref = `/login?${retryParams.toString()}`;
 
   useEffect(() => {
     if (started.current) return;
@@ -82,16 +88,12 @@ function AuthCallbackController({
     void completeAuthCallback()
       .then(session => {
         onSession(session);
-        const destination = consumeAuthReturnPath();
+        const destination = consumeAuthReturnPath(callbackNext);
         window.location.replace(destination);
       })
       .catch(callbackError => {
         captureClientError('auth', 'callback_failed', callbackError);
-        setError(
-          callbackError instanceof Error
-            ? callbackError.message
-            : 'The authentication callback failed.',
-        );
+        setError(authMessage(callbackError));
       });
   }, [onSession]);
 
@@ -103,7 +105,7 @@ function AuthCallbackController({
           <p className="v2-eyebrow">Account handoff</p>
           <h1>{error ? 'The signal was not accepted.' : 'Synchronizing your operator.'}</h1>
           <p>{error || 'Verifying the email session and restoring your next route.'}</p>
-          {error ? <a className="v2-button is-primary" href="/login">Try again</a> : <span role="status"><Check size={15} /> Secure callback in progress</span>}
+          {error ? <div className="v2-status-actions"><a className="v2-button is-primary" href={retryHref}>Request a fresh link</a><a className="v2-button" href="/">Return to the city</a></div> : <span role="status"><Check size={15} /> Secure callback in progress</span>}
         </div>
       </main>
     </div>

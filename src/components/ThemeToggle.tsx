@@ -1,23 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
+import {
+  applyThemePreference,
+  resolveTheme,
+  storedThemePreference,
+  THEME_STORAGE_KEY,
+} from '../lib/appearance';
 
 export type ThemePreference = 'dark' | 'light' | 'system';
-
-const STORAGE_KEY = 'afterhours-theme';
-
-function storedTheme(): ThemePreference {
-  const value = window.localStorage.getItem(STORAGE_KEY);
-  return value === 'light' || value === 'dark' || value === 'system'
-    ? value
-    : 'system';
-}
-
-function resolvedTheme(preference: ThemePreference) {
-  if (preference !== 'system') return preference;
-  return window.matchMedia('(prefers-color-scheme: light)').matches
-    ? 'light'
-    : 'dark';
-}
 
 export function ThemeToggle({
   compact = false,
@@ -28,16 +18,14 @@ export function ThemeToggle({
   preference?: ThemePreference;
   onPreferenceChange?: (preference: ThemePreference) => void;
 }) {
-  const [localPreference, setLocalPreference] = useState<ThemePreference>(storedTheme);
+  const [localPreference, setLocalPreference] = useState<ThemePreference>(storedThemePreference);
   const activePreference = preference ?? localPreference;
-  const [theme, setTheme] = useState(() => resolvedTheme(activePreference));
+  const [theme, setTheme] = useState(() => resolveTheme(activePreference));
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: light)');
     const apply = () => {
-      const next = resolvedTheme(activePreference);
-      document.documentElement.dataset.theme = next;
-      document.documentElement.style.colorScheme = next;
+      const next = applyThemePreference(activePreference);
       setTheme(next);
     };
     apply();
@@ -47,7 +35,12 @@ export function ThemeToggle({
 
   function toggleTheme() {
     const next: ThemePreference = theme === 'dark' ? 'light' : 'dark';
-    window.localStorage.setItem(STORAGE_KEY, next);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // The visible theme still changes when persistent storage is unavailable.
+    }
+    applyThemePreference(next);
     setLocalPreference(next);
     onPreferenceChange?.(next);
   }

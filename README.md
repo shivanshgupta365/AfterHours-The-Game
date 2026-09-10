@@ -6,8 +6,8 @@ This is the private unified product repository. It combines the authorized Samar
 
 ## Product surfaces
 
-- `/` — original floating-city landing and role selector
-- `/poster` — original interactive city/QR studio, now issuing server-authoritative 15-minute character claims
+- `/` and `/poster` — original floating-city/QR studio, now the first screen and issuing server-authoritative 15-minute character claims
+- `/landing` — preserved long-form campaign story and role selector
 - `/login` and `/auth/callback` — verified Supabase email authentication
 - `/guide` — interactive account-synced field guide, designed to open in a new tab
 - `/lobby` — five live sessions, secure invites, queueing, and gated global chat
@@ -53,6 +53,8 @@ npm run dev
 ```
 
 Copy `.env.example` to `.env.local`. Configure a local Supabase project for account flows, or use public marketing routes while auth remains unavailable. Dodo, ads, and optional Gemini moderation default off.
+
+Configure the callback allowlist and cross-browser token-hash email templates in `docs/SUPABASE_AUTH_SETUP.md` before testing real confirmation emails.
 
 ## Verification
 
