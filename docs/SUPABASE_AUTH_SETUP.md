@@ -53,3 +53,27 @@ and role until the callback succeeds. Supabase remains the authority for email
 delivery and rate limits. If the provider reports a limit, the UI tells the
 operator to use the newest email or wait before trying again; it never displays
 provider implementation details.
+
+## SpacetimeDB OIDC policy
+
+Each newly published V2 database starts fail-closed. Its database owner must
+configure the matching Supabase issuer and JWT audience before any verified
+account reducer, including character claim redemption, can run:
+
+```bash
+spacetime call --no-config --server maincloud afterhours-v2-staging-0909 \
+  configure_auth_policy \
+  '"https://rovcmimmzqdotjolptce.supabase.co/auth/v1"' \
+  '"authenticated"'
+```
+
+Run the deployment gate immediately afterward. It fails when the row is absent
+or does not match the expected issuer and audience:
+
+```bash
+TEST_SPACETIME_DATABASE=afterhours-v2-staging-0909 \
+TEST_SPACETIME_SERVER=maincloud \
+TEST_OIDC_ISSUER=https://rovcmimmzqdotjolptce.supabase.co/auth/v1 \
+TEST_OIDC_AUDIENCE=authenticated \
+node qa/v2-deployment-oidc-smoke.mjs
+```
